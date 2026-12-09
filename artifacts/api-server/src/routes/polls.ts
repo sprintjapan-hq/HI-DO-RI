@@ -140,6 +140,18 @@ router.post("/polls", async (req, res): Promise<void> => {
     return;
   }
 
+  // Check for missing title or empty candidates first (before full Zod validation)
+  // to provide a more user-friendly error message
+  const bodyTitle = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+  const bodyCandidates = Array.isArray(req.body?.candidates)
+    ? req.body.candidates.filter((c) => typeof c === "string" && c.trim())
+    : [];
+
+  if (!bodyTitle || bodyCandidates.length < 1) {
+    res.status(400).json({ error: "イベント名と1件以上の候補日を入力してください。" });
+    return;
+  }
+
   const parsed = CreatePollBody.safeParse(req.body);
   if (!parsed.success) {
     req.log.warn({ errors: parsed.error.message }, "Invalid poll input");
@@ -154,10 +166,6 @@ router.post("/polls", async (req, res): Promise<void> => {
     const end = new Date(slot.end);
     return end > start ? [[slot.label.trim(), { start, end }] as const] : [];
   }));
-  if (!title || candidates.length < 1) {
-    res.status(400).json({ error: "イベント名と1件以上の候補日を入力してください。" });
-    return;
-  }
 
   const shareId = randomBytes(6).toString("base64url");
   const adminKey = randomBytes(24).toString("base64url");
