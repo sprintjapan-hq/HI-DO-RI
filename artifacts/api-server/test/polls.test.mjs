@@ -1089,6 +1089,23 @@ test("候補日が0件の出欠表は作成できない", async () => {
   assert.equal(response.body.error, "イベント名と1件以上の候補日を入力してください。");
 });
 
+test("無効な締切日時は400エラーを返す", async () => {
+  const response = await request("/api/polls", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Test-User-Id": "poll-test-organizer",
+    },
+    body: JSON.stringify({
+      title: "無効な締切のテスト",
+      candidates: ["候補1", "候補2"],
+      deadline: "202612-12-25T23:59:00",
+    }),
+  });
+  assert.equal(response.response.status, 400);
+  assert.equal(response.body.error, "締切の日時が正しくありません。年は4桁で入力してください。");
+});
+
 test("候補日は既存分と追加分を合わせて20件までに制限する", async () => {
   const poll = await createPoll({
     candidates: Array.from({ length: 20 }, (_, index) => `候補${index + 1}`),

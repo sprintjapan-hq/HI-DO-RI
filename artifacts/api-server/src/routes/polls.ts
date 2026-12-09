@@ -166,6 +166,10 @@ router.post("/polls", async (req, res): Promise<void> => {
     const end = new Date(slot.end);
     return end > start ? [[slot.label.trim(), { start, end }] as const] : [];
   }));
+  if (parsed.data.deadline && isNaN(parsed.data.deadline.getTime())) {
+    res.status(400).json({ error: "締切の日時が正しくありません。年は4桁で入力してください。" });
+    return;
+  }
 
   const shareId = randomBytes(6).toString("base64url");
   const adminKey = randomBytes(24).toString("base64url");
