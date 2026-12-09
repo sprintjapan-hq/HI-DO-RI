@@ -3,6 +3,7 @@ import assert from "node:assert";
 import { execFileSync } from "node:child_process";
 import sharp from "sharp";
 
+// TEST_BASE_URL must point to a running server with NODE_ENV=test
 const BASE_URL = process.env.TEST_BASE_URL || "http://localhost:5000";
 const TEST_USER_ID = "test-user-banner";
 const ANOTHER_USER_ID = "another-user";
@@ -409,6 +410,21 @@ describe("Poll Banner API", () => {
   });
 
   it("should enforce rate limit on banner operations", async () => {
+    // Create a fresh poll for this test to avoid consuming the shared poll's rate limit budget
+    const rateLimitTestPoll = await fetch(`${BASE_URL}/api/polls`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: JSON.stringify({
+        title: "Rate Limit Test Poll",
+        candidates: ["Candidate 1", "Candidate 2"],
+      }),
+    });
+    const rateLimitPollData = await rateLimitTestPoll.json();
+    createdShareIds.push(rateLimitPollData.shareId);
+
     const image = await sharp({
       create: { width: 50, height: 50, channels: 3, background: { r: 128, g: 128, b: 128 } },
     })
@@ -417,7 +433,7 @@ describe("Poll Banner API", () => {
 
     // Make 20 successful uploads (the limit)
     for (let i = 0; i < 20; i++) {
-      const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      const res = await fetch(`${BASE_URL}/api/polls/${rateLimitPollData.shareId}/banner`, {
         method: "PUT",
         headers: {
           "Content-Type": "image/jpeg",
@@ -429,7 +445,7 @@ describe("Poll Banner API", () => {
     }
 
     // 21st should be rate limited
-    const rateLimitedRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+    const rateLimitedRes = await fetch(`${BASE_URL}/api/polls/${rateLimitPollData.shareId}/banner`, {
       method: "PUT",
       headers: {
         "Content-Type": "image/jpeg",
