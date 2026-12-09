@@ -39,19 +39,22 @@ app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ credentials: true, origin: true }));
 
 // Banner upload endpoint needs raw body parsing (before express.json())
-app.put("/api/polls/:shareId/banner", express.raw({ 
-  type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'],
-  limit: '5mb',
-}));
-
-// Error handler for banner upload body too large (413)
-app.use("/api/polls/:shareId/banner", (err: any, req: any, res: any, next: any) => {
-  if (err && err.type === 'entity.too.large') {
-    res.status(413).json({ error: "画像のサイズが大きすぎます。5MB以下の画像を選んでください。" });
-  } else {
-    next(err);
+// Include error handler for body too large in the same route
+app.put(
+  "/api/polls/:shareId/banner",
+  express.raw({ 
+    type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'],
+    limit: '5mb',
+  }),
+  (err: any, req: any, res: any, next: any) => {
+    // Error handler for body too large (413)
+    if (err && err.type === 'entity.too.large') {
+      res.status(413).json({ error: "画像のサイズが大きすぎます。5MB以下の画像を選んでください。" });
+    } else {
+      next(err);
+    }
   }
-});
+);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

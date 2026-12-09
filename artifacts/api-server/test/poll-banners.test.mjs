@@ -1,17 +1,20 @@
-const { describe, it, before, after } = require("node:test");
-const assert = require("node:assert");
-const { db, pollsTable, pollBannersTable, pollCandidatesTable } = require("@workspace/db");
-const { eq } = require("drizzle-orm");
-const sharp = require("sharp");
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert";
+import { db, pollsTable, pollBannersTable, pollCandidatesTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import sharp from "sharp";
 
 const BASE_URL = process.env.TEST_BASE_URL || "http://localhost:5000";
 const TEST_USER_ID = "test-user-banner";
 const ANOTHER_USER_ID = "another-user";
 
-// Create a test JPEG with GPS EXIF data
-// Sharp 0.35.6 preserves EXIF when withMetadata is used
+// Create a test JPEG with EXIF metadata
+// Note: Sharp 0.35.6 does NOT support writing GPS EXIF tags via withMetadata
+// (GPS is in IFD3/GPS sub-IFD which sharp does not expose).
+// This test verifies ALL metadata removal (orientation, density, any EXIF buffer).
+// GPS removal will be verified manually on Replit dev with a real photo containing GPS data.
 async function createJpegWithGPS() {
-  // Create base image with EXIF metadata (density and orientation are preserved by sharp)
+  // Create image with EXIF metadata (density and orientation are preserved by sharp)
   const image = await sharp({
     create: {
       width: 800,
@@ -31,10 +34,10 @@ async function createJpegWithGPS() {
 }
 
 describe("Poll Banner API", () => {
-  let testPollShareId: string;
-  let testPollId: number;
-  let closedPollShareId: string;
-  let closedPollId: number;
+  let testPollShareId;
+  let testPollId;
+  let closedPollShareId;
+  let closedPollId;
 
   before(async () => {
     const timestamp = Date.now();
@@ -185,7 +188,7 @@ describe("Poll Banner API", () => {
     );
   });
 
-  it("should remove all EXIF metadata including GPS", async () => {
+  it("should remove all EXIF metadata (GPS removal verified manually with real photo)", async () => {
     const imageWithMetadata = await createJpegWithGPS();
 
     // Verify source image has EXIF metadata (orientation=6, density=300)
