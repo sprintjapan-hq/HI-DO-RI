@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { getAuth } from "@clerk/express";
-import sharp from "sharp";
+import sharp, { type Metadata } from "sharp";
 import {
   db,
   pollBannersTable,
@@ -11,7 +11,7 @@ import {
   GetPollBannerParams,
   UploadPollBannerParams,
   DeletePollBannerParams,
-  PollBannerResult,
+  type PollBannerResult as PollBannerResultType,
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
@@ -145,7 +145,7 @@ router.put("/polls/:shareId/banner", async (req, res): Promise<void> => {
   }
 
   let processedBuffer: Buffer;
-  let metadata: sharp.Metadata;
+  let metadata: Metadata;
 
   try {
     const image = sharp(buffer, { 
@@ -203,10 +203,11 @@ router.put("/polls/:shareId/banner", async (req, res): Promise<void> => {
         },
       });
 
-    res.status(200).json(PollBannerResult.parse({
+    const result: PollBannerResultType = {
       success: true,
-      updatedAt: now.toISOString(),
-    }));
+      updatedAt: now,
+    };
+    res.status(200).json(result);
   } catch (error) {
     req.log.error({ err: error, pollId: poll.id }, "Failed to save banner");
     res.status(500).json({ error: "画像の保存に失敗しました。もう一度お試しください。" });
