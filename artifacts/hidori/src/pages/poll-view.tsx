@@ -119,16 +119,13 @@ export default function PollView() {
   // Load banner image
   useEffect(() => {
     if (!poll) return;
-    const url = `/api/polls/${poll.shareId}/banner?v=${poll.id}`;
-    fetch(url, { method: "HEAD" })
-      .then((res) => {
-        if (res.ok) {
-          setBannerUrl(url);
-        } else {
-          setBannerUrl(null);
-        }
-      })
-      .catch(() => setBannerUrl(null));
+    if (!poll.bannerUpdatedAt) {
+      setBannerUrl(null);
+      return;
+    }
+    const timestamp = new Date(poll.bannerUpdatedAt).getTime();
+    const url = `/api/polls/${poll.shareId}/banner?v=${timestamp}`;
+    setBannerUrl(url);
   }, [poll]);
 
   const handleBannerUpload = async (file: File) => {
@@ -494,7 +491,7 @@ export default function PollView() {
                     variant="secondary"
                     size="sm"
                     onClick={() => setShowBannerEdit(true)}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 transition-opacity"
                   >
                     <Pencil className="mr-2 h-4 w-4" />
                     バナーを編集

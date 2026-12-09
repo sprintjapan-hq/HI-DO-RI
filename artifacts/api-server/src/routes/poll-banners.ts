@@ -20,6 +20,28 @@ const MAX_BANNER_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 const MAX_BANNER_DIMENSION = 10000; // Prevent memory bombs
 const TARGET_MAX_WIDTH = 1200;
 const TARGET_MAX_HEIGHT = 630;
+const MAX_BANNER_OPERATIONS_PER_HOUR = 20; // Per poll/user
+
+// Simple in-memory rate limiter for banner operations
+const bannerRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function checkBannerRateLimit(pollId: number, userId: string): boolean {
+  const key = `${pollId}:${userId}`;
+  const now = Date.now();
+  const limit = bannerRateLimits.get(key);
+  
+  if (!limit || now >= limit.resetAt) {
+    bannerRateLimits.set(key, { count: 1, resetAt: now + 60 * 60 * 1000 }); // 1 hour
+    return true;
+  }
+  
+  if (limit.count >= MAX_BANNER_OPERATIONS_PER_HOUR) {
+    return false;
+  }
+  
+  limit.count++;
+  return true;
+}
 
 // File type detection by magic bytes
 const FILE_SIGNATURES = {
@@ -144,6 +166,12 @@ router.put("/polls/:shareId/banner", async (req, res): Promise<void> => {
     return;
   }
 
+  // Rate limit check
+  if (!checkBannerRateLimit(poll.id, userId)) {
+    res.status(429).json({ error: "バナー画像の変更回数が上限に達しました。しばらく経ってからお試しください。" });
+    return;
+  }
+
   let processedBuffer: Buffer;
   let metadata: Metadata;
 
@@ -240,6 +268,12 @@ router.delete("/polls/:shareId/banner", async (req, res): Promise<void> => {
 
   if (poll.ownerUserId !== userId) {
     res.status(403).json({ error: "この出欠表のバナー画像を削除する権限がありません。" });
+    return;
+  }
+
+  // Rate limit check
+  if (!checkBannerRateLimit(poll.id, userId)) {
+    res.status(429).json({ error: "バナー画像の変更回数が上限に達しました。しばらく経ってからお試しください。" });
     return;
   }
 

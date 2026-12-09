@@ -8,6 +8,7 @@ import {
   pollCalendarEventsTable,
   pollResponsesTable,
   pollsTable,
+  pollBannersTable,
 } from "@workspace/db";
 import {
   createTentativePollEvents,
@@ -68,7 +69,7 @@ async function buildPoll(shareId: string, viewerUserId?: string | null) {
 
   if (!poll) return null;
 
-  const [candidates, responses] = await Promise.all([
+  const [candidates, responses, banners] = await Promise.all([
     db
       .select()
       .from(pollCandidatesTable)
@@ -79,6 +80,11 @@ async function buildPoll(shareId: string, viewerUserId?: string | null) {
       .from(pollResponsesTable)
       .where(eq(pollResponsesTable.pollId, poll.id))
       .orderBy(asc(pollResponsesTable.createdAt)),
+    db
+      .select({ updatedAt: pollBannersTable.updatedAt })
+      .from(pollBannersTable)
+      .where(eq(pollBannersTable.pollId, poll.id))
+      .limit(1),
   ]);
 
   return {
@@ -93,6 +99,7 @@ async function buildPoll(shareId: string, viewerUserId?: string | null) {
     confirmedCandidateId: poll.confirmedCandidateId,
     canManage: !!viewerUserId && poll.ownerUserId === viewerUserId,
     createdAt: poll.createdAt,
+    bannerUpdatedAt: banners[0]?.updatedAt ?? null,
     candidates: candidates.map((candidate, index) => ({
       id: candidate.id,
       label: candidate.label,

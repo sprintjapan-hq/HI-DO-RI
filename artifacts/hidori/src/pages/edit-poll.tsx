@@ -92,16 +92,12 @@ export default function EditPoll() {
       setAvailability({ enabled: false, name: "", answers: {}, comment: "" });
       
       // Load banner
-      const url = `/api/polls/${poll.shareId}/banner?v=${poll.id}`;
-      fetch(url, { method: "HEAD" })
-        .then((res) => {
-          if (res.ok) {
-            setBannerUrl(url);
-          } else {
-            setBannerUrl(null);
-          }
-        })
-        .catch(() => setBannerUrl(null));
+      if (poll.bannerUpdatedAt) {
+        const timestamp = new Date(poll.bannerUpdatedAt).getTime();
+        setBannerUrl(`/api/polls/${poll.shareId}/banner?v=${timestamp}`);
+      } else {
+        setBannerUrl(null);
+      }
     }
   }, [poll, reset]);
 
