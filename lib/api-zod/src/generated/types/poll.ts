@@ -22,4 +22,9 @@ export interface Poll {
   /** @nullable */
   confirmedCandidateId: number | null;
   canManage: boolean;
+  /**
+     * Banner image last update timestamp (null if no banner set)
+     * @nullable
+     */
+  bannerUpdatedAt: Date | null;
 }

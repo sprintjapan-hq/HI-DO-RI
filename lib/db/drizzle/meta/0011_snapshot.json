@@ -262,7 +262,7 @@
         },
         "data": {
           "name": "data",
-          "type": "text",
+          "type": "bytea",
           "primaryKey": false,
           "notNull": true
         },

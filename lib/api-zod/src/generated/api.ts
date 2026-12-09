@@ -230,7 +230,8 @@ export const CreatePollResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "isClosed": zod.boolean(),
   "confirmedCandidateId": zod.number().nullable(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "bannerUpdatedAt": zod.coerce.date().nullable().describe('Banner image last update timestamp (null if no banner set)')
 }).and(zod.object({
   "adminKey": zod.string().min(createPollResponseTwoAdminKeyMin).max(createPollResponseTwoAdminKeyMax)
 }))
@@ -273,7 +274,8 @@ export const GetPollResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "isClosed": zod.boolean(),
   "confirmedCandidateId": zod.number().nullable(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "bannerUpdatedAt": zod.coerce.date().nullable().describe('Banner image last update timestamp (null if no banner set)')
 })
 
 
@@ -347,7 +349,8 @@ export const UpdatePollResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "isClosed": zod.boolean(),
   "confirmedCandidateId": zod.number().nullable(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "bannerUpdatedAt": zod.coerce.date().nullable().describe('Banner image last update timestamp (null if no banner set)')
 })
 
 
@@ -432,7 +435,8 @@ export const ClaimLegacyPollResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "isClosed": zod.boolean(),
   "confirmedCandidateId": zod.number().nullable(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "bannerUpdatedAt": zod.coerce.date().nullable().describe('Banner image last update timestamp (null if no banner set)')
 })
 
 
@@ -486,7 +490,8 @@ export const ConfirmPollResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "isClosed": zod.boolean(),
   "confirmedCandidateId": zod.number().nullable(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "bannerUpdatedAt": zod.coerce.date().nullable().describe('Banner image last update timestamp (null if no banner set)')
 })
 
 

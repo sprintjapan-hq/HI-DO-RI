@@ -822,7 +822,7 @@ components:
           type: string
     Poll:
       type: object
-      required: [id, shareId, title, note, deadline, candidates, responses, createdAt, isClosed, confirmedCandidateId, canManage]
+      required: [id, shareId, title, note, deadline, candidates, responses, createdAt, isClosed, confirmedCandidateId, canManage, bannerUpdatedAt]
       properties:
         id:
           type: number
@@ -852,6 +852,10 @@ components:
           type: ["number", "null"]
         canManage:
           type: boolean
+        bannerUpdatedAt:
+          type: ["string", "null"]
+          format: date-time
+          description: Banner image last update timestamp (null if no banner set)
     CreatedPoll:
       allOf:
         - $ref: "#/components/schemas/Poll"
