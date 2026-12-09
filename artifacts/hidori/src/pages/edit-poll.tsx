@@ -67,9 +67,9 @@ export default function EditPoll() {
     resolver: zodResolver(
       baseSchema.refine((data) => {
         const existingCount = (poll?.candidates.length || 0) - removedIds.length;
-        return existingCount + data.newCandidates.length >= 2 && existingCount + data.newCandidates.length <= 20;
+        return existingCount + data.newCandidates.length >= 1 && existingCount + data.newCandidates.length <= 20;
       }, {
-        message: "候補日は合計2〜20件にしてください",
+        message: "候補日は合計1〜20件にしてください",
         path: ["newCandidates"]
       })
     ),
