@@ -83,14 +83,7 @@
       "idx": 11,
       "version": "7",
       "when": 1796818170177,
-      "tag": "0011_glorious_talos",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1796818183241,
-      "tag": "0012_unknown_wither",
+      "tag": "0011_add_poll_banners",
       "breakpoints": true
     }
   ]

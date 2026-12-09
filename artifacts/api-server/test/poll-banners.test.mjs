@@ -8,51 +8,45 @@ const BASE_URL = process.env.TEST_BASE_URL || "http://localhost:5000";
 const TEST_USER_ID = "test-user-banner";
 const ANOTHER_USER_ID = "another-user";
 
-// Create a test JPEG with GPS EXIF data
-async function createJpegWithGPS(): Promise<Buffer> {
-  // Create a simple test image
-  const baseImage = await sharp({
+// Create a test JPEG with EXIF metadata
+// Note: Sharp 0.35.6 does NOT support writing GPS EXIF tags via withMetadata
+// (GPS is in IFD3/GPS sub-IFD which sharp does not expose).
+// This test verifies ALL metadata removal (orientation, density, any EXIF buffer).
+// GPS removal will be verified manually on Replit dev with a real photo containing GPS data.
+async function createJpegWithGPS() {
+  // Create image with EXIF metadata (density and orientation are preserved by sharp)
+  const image = await sharp({
     create: {
       width: 800,
       height: 400,
       channels: 3,
       background: { r: 100, g: 150, b: 200 },
     },
-  }).jpeg().toBuffer();
-
-  // Add GPS EXIF data
-  return sharp(baseImage)
+  })
     .withMetadata({
-      exif: {
-        IFD0: {
-          Make: "TestCamera",
-          Model: "TestModel",
-        },
-        GPS: {
-          GPSLatitudeRef: "N",
-          GPSLatitude: [35, 41, 22.2],
-          GPSLongitudeRef: "E", 
-          GPSLongitude: [139, 41, 30.1],
-        },
-      },
+      density: 300,
+      orientation: 6, // Rotate 90 CW
     })
-    .jpeg()
+    .jpeg({ quality: 90 })
     .toBuffer();
+
+  return image;
 }
 
 describe("Poll Banner API", () => {
-  let testPollShareId: string;
-  let testPollId: number;
-  let closedPollShareId: string;
-  let closedPollId: number;
+  let testPollShareId;
+  let testPollId;
+  let closedPollShareId;
+  let closedPollId;
 
   before(async () => {
+    const timestamp = Date.now();
     // Create test poll (open)
     const [poll] = await db
       .insert(pollsTable)
       .values({
-        shareId: `test-banner-${Date.now()}`,
-        adminKey: "test-admin-key",
+        shareId: `test-banner-${timestamp}`,
+        adminKey: `test-admin-key-${timestamp}`,
         ownerUserId: TEST_USER_ID,
         title: "Test Banner Poll",
         note: "",
@@ -70,8 +64,8 @@ describe("Poll Banner API", () => {
     const [closedPoll] = await db
       .insert(pollsTable)
       .values({
-        shareId: `test-banner-closed-${Date.now()}`,
-        adminKey: "test-admin-key-closed",
+        shareId: `test-banner-closed-${timestamp}`,
+        adminKey: `test-admin-key-closed-${timestamp}`,
         ownerUserId: TEST_USER_ID,
         title: "Test Closed Banner Poll",
         note: "",
@@ -170,10 +164,10 @@ describe("Poll Banner API", () => {
   });
 
   it("should reject spoofed image type (magic byte validation)", async () => {
-    // PNG magic bytes but claim it's JPEG
-    const fakePng = Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      Buffer.alloc(100, 0),
+    // Invalid PNG (magic bytes but no valid IHDR chunk)
+    const invalidPng = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), // PNG signature
+      Buffer.alloc(100, 0), // Invalid data - sharp will reject this
     ]);
 
     const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
@@ -182,20 +176,26 @@ describe("Poll Banner API", () => {
         "Content-Type": "image/jpeg", // Lying about type
         "X-Test-User-Id": TEST_USER_ID,
       },
-      body: fakePng,
+      body: invalidPng,
     });
 
-    // Should still accept (PNG is valid), or if we're strict about matching Content-Type
-    // For now, we accept any valid image format regardless of Content-Type
-    assert.ok(res.status === 200 || res.status === 400, "Should handle type mismatch");
+    // Should reject because sharp cannot process this invalid image
+    assert.strictEqual(res.status, 400, "Should reject invalid/corrupt image");
+    const error = await res.json();
+    assert.ok(
+      error.error.includes("画像を読み込めませんでした"),
+      "Should have image read error message"
+    );
   });
 
-  it("should remove GPS EXIF metadata", async () => {
-    const imageWithGPS = await createJpegWithGPS();
+  it("should remove all EXIF metadata (GPS removal verified manually with real photo)", async () => {
+    const imageWithMetadata = await createJpegWithGPS();
 
-    // Verify source image has GPS
-    const sourceMetadata = await sharp(imageWithGPS).metadata();
-    assert.ok(sourceMetadata.exif, "Source image should have EXIF");
+    // Verify source image has EXIF metadata (orientation=6, density=300)
+    const sourceMetadata = await sharp(imageWithMetadata).metadata();
+    assert.strictEqual(sourceMetadata.orientation, 6, "Source should have orientation EXIF");
+    assert.strictEqual(sourceMetadata.density, 300, "Source should have density metadata");
+    assert.ok(sourceMetadata.exif, "Source should have EXIF buffer");
 
     // Upload
     const uploadRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
@@ -204,7 +204,7 @@ describe("Poll Banner API", () => {
         "Content-Type": "image/jpeg",
         "X-Test-User-Id": TEST_USER_ID,
       },
-      body: imageWithGPS,
+      body: imageWithMetadata,
     });
 
     assert.strictEqual(uploadRes.status, 200, "Upload should succeed");
@@ -216,12 +216,27 @@ describe("Poll Banner API", () => {
     const downloadedImage = Buffer.from(await downloadRes.arrayBuffer());
     const processedMetadata = await sharp(downloadedImage).metadata();
 
-    // Should have no EXIF data
+    // Should have no EXIF data at all
     assert.strictEqual(
       processedMetadata.exif,
       undefined,
       "Processed image should have no EXIF metadata"
     );
+    
+    // Should have no density metadata (stripped during processing)
+    assert.strictEqual(
+      processedMetadata.density,
+      undefined,
+      "Density metadata should be stripped"
+    );
+
+    // Orientation should be corrected and baked in (not in EXIF)
+    // After rotate() auto-correction, orientation becomes undefined/1
+    assert.ok(
+      !processedMetadata.orientation || processedMetadata.orientation === 1,
+      "Orientation should be default after auto-rotation and EXIF stripping"
+    );
+
     assert.strictEqual(
       processedMetadata.format,
       "webp",
@@ -250,11 +265,12 @@ describe("Poll Banner API", () => {
 
   it("should cascade delete banner when poll is deleted", async () => {
     // Create a temporary poll
+    const timestamp = Date.now();
     const [tempPoll] = await db
       .insert(pollsTable)
       .values({
-        shareId: `test-cascade-${Date.now()}`,
-        adminKey: "test-admin-cascade",
+        shareId: `test-cascade-${timestamp}`,
+        adminKey: `test-admin-cascade-${timestamp}`,
         ownerUserId: TEST_USER_ID,
         title: "Cascade Test",
         note: "",
@@ -358,5 +374,43 @@ describe("Poll Banner API", () => {
     // Verify not found
     const getRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`);
     assert.strictEqual(getRes.status, 404, "Banner should not exist after delete");
+  });
+
+  it("should enforce rate limit on banner operations", async () => {
+    const image = await sharp({
+      create: { width: 50, height: 50, channels: 3, background: { r: 128, g: 128, b: 128 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    // Make 20 successful uploads (the limit)
+    for (let i = 0; i < 20; i++) {
+      const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/jpeg",
+          "X-Test-User-Id": TEST_USER_ID,
+        },
+        body: image,
+      });
+      assert.strictEqual(res.status, 200, `Upload ${i + 1} should succeed`);
+    }
+
+    // 21st should be rate limited
+    const rateLimitedRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: image,
+    });
+
+    assert.strictEqual(rateLimitedRes.status, 429, "Should be rate limited");
+    const error = await rateLimitedRes.json();
+    assert.ok(
+      error.error.includes("いったん受け付けを止めています"),
+      "Should have Japanese rate limit error"
+    );
   });
 });
