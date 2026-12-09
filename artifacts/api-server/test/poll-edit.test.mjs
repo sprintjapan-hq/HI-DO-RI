@@ -154,7 +154,7 @@ test("removing a middle candidate preserves other answers and updates organizer 
 
 test("minimum, ownership, stale candidates and foreign candidate IDs cannot delete data", async () => {
   const poll = await create();
-  assert.equal((await edit(poll, { removedCandidateIds: poll.candidates.slice(0, 2).map((c) => c.id) })).status, 400);
+  assert.equal((await edit(poll, { removedCandidateIds: poll.candidates.map((c) => c.id) })).status, 400);
   assert.equal((await edit(poll, { removedCandidateIds: [-1] })).status, 400);
   assert.equal((await edit(poll, { expectedCandidateIds: [], removedCandidateIds: [poll.candidates[0].id] })).status, 409);
   const unauthorized = await request(`/polls/${poll.shareId}`, {
@@ -165,6 +165,16 @@ test("minimum, ownership, stale candidates and foreign candidate IDs cannot dele
   const reloaded = await request(`/polls/${poll.shareId}`, undefined, owner, "GET");
   assert.equal(reloaded.body.candidates.length, 3);
   assert.equal(reloaded.body.title, poll.title);
+});
+
+test("editing down to 1 candidate is allowed, but 0 is rejected", async () => {
+  const poll = await create();
+  const downToOne = await edit(poll, { removedCandidateIds: poll.candidates.slice(0, 2).map((c) => c.id) });
+  assert.equal(downToOne.status, 200);
+  assert.equal(downToOne.body.candidates.length, 1);
+  const downToZero = await edit(downToOne.body, { removedCandidateIds: [downToOne.body.candidates[0].id] });
+  assert.equal(downToZero.status, 400);
+  assert.equal(downToZero.body.error, "候補日は合計1〜20件にしてください。");
 });
 
 test("deletion after an append keeps previously missing answers unanswered", async () => {

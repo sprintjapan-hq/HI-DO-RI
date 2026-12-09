@@ -1055,6 +1055,40 @@ test("締め切られたイベントは編集できない", async () => {
   assert.equal(updated.response.status, 409);
 });
 
+test("候補日が1件だけの出欠表を作成できる", async () => {
+  const response = await request("/api/polls", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Test-User-Id": "poll-test-organizer",
+    },
+    body: JSON.stringify({
+      title: "1候補のみのテスト",
+      candidates: ["唯一の候補日"],
+    }),
+  });
+  assert.equal(response.response.status, 201);
+  assert.equal(response.body.candidates.length, 1);
+  assert.equal(response.body.candidates[0].label, "唯一の候補日");
+  createdShareIds.push(response.body.shareId);
+});
+
+test("候補日が0件の出欠表は作成できない", async () => {
+  const response = await request("/api/polls", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Test-User-Id": "poll-test-organizer",
+    },
+    body: JSON.stringify({
+      title: "0候補のテスト",
+      candidates: [],
+    }),
+  });
+  assert.equal(response.response.status, 400);
+  assert.equal(response.body.error, "イベント名と1件以上の候補日を入力してください。");
+});
+
 test("候補日は既存分と追加分を合わせて20件までに制限する", async () => {
   const poll = await createPoll({
     candidates: Array.from({ length: 20 }, (_, index) => `候補${index + 1}`),

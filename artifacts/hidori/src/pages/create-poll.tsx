@@ -23,7 +23,7 @@ const formSchema = z.object({
   title: z.string().trim().min(1, "イベント名を入力してください").max(120, "120文字以内で入力してください"),
   note: z.string().max(500, "500文字以内で入力してください").optional(),
   candidatesText: z.string().min(1, "候補日を入力してください")
-    .refine((value) => value.split("\n").map((line) => line.trim()).filter(Boolean).length >= 2, "候補日は2つ以上入力してください")
+    .refine((value) => value.split("\n").map((line) => line.trim()).filter(Boolean).length >= 1, "候補日を1つ以上入力してください")
     .refine((value) => value.split("\n").map((line) => line.trim()).filter(Boolean).length <= 20, "候補日は20個までです"),
   deadline: z.string().optional(),
 });
@@ -231,7 +231,7 @@ export default function CreatePoll() {
                 {...register("candidatesText")}
               />
               {errors.candidatesText && <p className="text-sm text-destructive">{errors.candidatesText.message}</p>}
-              <p className="text-xs text-muted-foreground">改行で区切って入力してください。候補日は2〜20件まで設定できます。</p>
+              <p className="text-xs text-muted-foreground">改行で区切って入力してください。候補日は1〜20件まで設定できます。</p>
             </div>
 
             <div className="space-y-2">

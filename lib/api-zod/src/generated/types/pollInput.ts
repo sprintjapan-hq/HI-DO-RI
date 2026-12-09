@@ -18,7 +18,7 @@ export interface PollInput {
   /** @nullable */
   deadline?: Date | null;
   /**
-     * @minItems 2
+     * @minItems 1
      * @maxItems 20
      * @items.minLength 1
      * @items.maxLength 100

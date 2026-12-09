@@ -147,8 +147,8 @@ router.post("/polls", async (req, res): Promise<void> => {
     const end = new Date(slot.end);
     return end > start ? [[slot.label.trim(), { start, end }] as const] : [];
   }));
-  if (!title || candidates.length < 2) {
-    res.status(400).json({ error: "イベント名と2件以上の候補日を入力してください。" });
+  if (!title || candidates.length < 1) {
+    res.status(400).json({ error: "イベント名と1件以上の候補日を入力してください。" });
     return;
   }
 
@@ -364,8 +364,8 @@ router.patch("/polls/:shareId", async (req, res): Promise<void> => {
     }
     const retainedIndices = existingCandidates.flatMap((candidate, index) => removedIds.has(candidate.id) ? [] : [index]);
     const finalCount = retainedIndices.length + newCandidates.length;
-    if (finalCount < 2 || finalCount > 20) {
-      return { status: 400, error: "候補日は合計2〜20件にしてください。" } as const;
+    if (finalCount < 1 || finalCount > 20) {
+      return { status: 400, error: "候補日は合計1〜20件にしてください。" } as const;
     }
     if (organizerResponse && (!organizerResponse.name.trim() || organizerResponse.answers.length !== finalCount)) {
       return { status: 400, error: "主催者のお名前と、すべての候補日の出欠を入力してください。" } as const;

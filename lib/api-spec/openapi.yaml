@@ -936,7 +936,7 @@ components:
           format: date-time
         candidates:
           type: array
-          minItems: 2
+          minItems: 1
           maxItems: 20
           items:
             type: string

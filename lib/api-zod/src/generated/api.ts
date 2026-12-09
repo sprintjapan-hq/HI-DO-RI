@@ -182,7 +182,6 @@ export const createPollBodyNoteMax = 500;
 
 export const createPollBodyCandidatesItemMax = 100;
 
-export const createPollBodyCandidatesMin = 2;
 export const createPollBodyCandidatesMax = 20;
 
 export const createPollBodyCandidateSlotsMax = 20;
@@ -193,7 +192,7 @@ export const CreatePollBody = zod.object({
   "title": zod.string().min(1).max(createPollBodyTitleMax),
   "note": zod.string().max(createPollBodyNoteMax).optional(),
   "deadline": zod.coerce.date().nullish(),
-  "candidates": zod.array(zod.string().min(1).max(createPollBodyCandidatesItemMax)).min(createPollBodyCandidatesMin).max(createPollBodyCandidatesMax),
+  "candidates": zod.array(zod.string().min(1).max(createPollBodyCandidatesItemMax)).min(1).max(createPollBodyCandidatesMax),
   "candidateSlots": zod.array(zod.object({
   "label": zod.string(),
   "start": zod.coerce.date(),
