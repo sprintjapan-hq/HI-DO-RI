@@ -21,6 +21,7 @@ import { Loader2, Calendar, AlertCircle, Plus, Trash2, ArrowLeft, Save } from "l
 import { toast } from "sonner";
 import { OrganizerAvailability, type OrganizerAvailabilityDraft } from "@/components/organizer-availability";
 import { CalendarConnection } from "@/components/calendar-connection";
+import { BannerUpload } from "@/components/banner-upload";
 
 const baseSchema = z.object({
   title: z.string().trim().min(1, "イベント名を入力してください").max(100, "100文字以内で入力してください"),
@@ -45,6 +46,8 @@ export default function EditPoll() {
     enabled: false, name: "", answers: {}, comment: "",
   });
   const [needsReconnect, setNeedsReconnect] = useState(false);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
+  const [isBannerUploading, setIsBannerUploading] = useState(false);
   
   const shareId = params.shareId || "";
   const searchParams = new URLSearchParams(location.split("?")[1] ?? "");
@@ -87,8 +90,70 @@ export default function EditPoll() {
       });
       setRemovedIds([]);
       setAvailability({ enabled: false, name: "", answers: {}, comment: "" });
+      
+      // Load banner
+      const url = `/api/polls/${poll.shareId}/banner?v=${poll.id}`;
+      fetch(url, { method: "HEAD" })
+        .then((res) => {
+          if (res.ok) {
+            setBannerUrl(url);
+          } else {
+            setBannerUrl(null);
+          }
+        })
+        .catch(() => setBannerUrl(null));
     }
   }, [poll, reset]);
+
+  const handleBannerUpload = async (file: File) => {
+    if (!poll) return;
+    setIsBannerUploading(true);
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/banner`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": file.type,
+        },
+        body: file,
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "アップロードに失敗しました");
+      }
+      
+      setBannerUrl(`/api/polls/${poll.shareId}/banner?v=${Date.now()}`);
+      toast.success("バナー画像を更新しました");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "アップロードに失敗しました";
+      toast.error(message);
+    } finally {
+      setIsBannerUploading(false);
+    }
+  };
+
+  const handleBannerDelete = async () => {
+    if (!poll) return;
+    setIsBannerUploading(true);
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/banner`, {
+        method: "DELETE",
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "削除に失敗しました");
+      }
+      
+      setBannerUrl(null);
+      toast.success("バナー画像を削除しました");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "削除に失敗しました";
+      toast.error(message);
+    } finally {
+      setIsBannerUploading(false);
+    }
+  };
 
   const onSubmit = (data: FormValues) => {
     if (!poll) return;
@@ -271,6 +336,14 @@ export default function EditPoll() {
               />
               {errors.note && <p className="text-sm text-destructive" data-testid="error-note">{errors.note.message}</p>}
             </div>
+
+            <BannerUpload
+              pollTitle={poll.title}
+              currentBannerUrl={bannerUrl || undefined}
+              onUpload={handleBannerUpload}
+              onDelete={handleBannerDelete}
+              isUploading={isBannerUploading}
+            />
 
             <div className="space-y-3">
               <Label>既存の候補日</Label>
