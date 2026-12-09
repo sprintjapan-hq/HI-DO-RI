@@ -1,10 +1,13 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
+import { execFileSync } from "node:child_process";
 import sharp from "sharp";
 
 const BASE_URL = process.env.TEST_BASE_URL || "http://localhost:5000";
 const TEST_USER_ID = "test-user-banner";
 const ANOTHER_USER_ID = "another-user";
+
+const createdShareIds = [];
 
 // Create a test JPEG with EXIF metadata
 // Note: Sharp 0.35.6 does NOT support writing GPS EXIF tags via withMetadata
@@ -54,6 +57,7 @@ describe("Poll Banner API", () => {
     const poll = await createRes.json();
     testPollShareId = poll.shareId;
     testPollId = poll.id;
+    createdShareIds.push(poll.shareId);
 
     // Create closed/confirmed poll via HTTP API
     const createClosedRes = await fetch(`${BASE_URL}/api/polls`, {
@@ -71,6 +75,7 @@ describe("Poll Banner API", () => {
     const closedPoll = await createClosedRes.json();
     closedPollShareId = closedPoll.shareId;
     closedPollId = closedPoll.id;
+    createdShareIds.push(closedPoll.shareId);
 
     // Confirm the poll to close it
     await fetch(`${BASE_URL}/api/polls/${closedPollShareId}/confirm`, {
@@ -83,6 +88,30 @@ describe("Poll Banner API", () => {
         candidateId: closedPoll.candidates[0].id,
       }),
     });
+  });
+
+  after(() => {
+    // Cleanup: Delete test polls via psql (same pattern as polls.test.mjs)
+    if (createdShareIds.length === 0) return;
+
+    const values = createdShareIds
+      .map((shareId) => `'${shareId.replaceAll("'", "''")}'`)
+      .join(", ");
+    
+    try {
+      execFileSync(
+        "psql",
+        [
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-c",
+          `DELETE FROM polls WHERE share_id IN (${values})`,
+        ],
+        { stdio: "ignore" },
+      );
+    } catch (err) {
+      // Ignore cleanup errors (test may have already deleted)
+    }
   });
 
   it("should reject upload without authentication", async () => {
@@ -271,6 +300,7 @@ describe("Poll Banner API", () => {
       }),
     });
     const tempPoll = await createRes.json();
+    const tempShareId = tempPoll.shareId;
 
     // Upload banner
     const image = await sharp({
@@ -279,7 +309,7 @@ describe("Poll Banner API", () => {
       .jpeg()
       .toBuffer();
 
-    const uploadRes = await fetch(`${BASE_URL}/api/polls/${tempPoll.shareId}/banner`, {
+    const uploadRes = await fetch(`${BASE_URL}/api/polls/${tempShareId}/banner`, {
       method: "PUT",
       headers: {
         "Content-Type": "image/jpeg",
@@ -287,16 +317,31 @@ describe("Poll Banner API", () => {
       },
       body: image,
     });
-    assert.strictEqual(uploadRes.status, 200);
+    assert.strictEqual(uploadRes.status, 200, "Banner upload should succeed");
 
-    // Verify banner exists (GET should succeed)
-    const getRes = await fetch(`${BASE_URL}/api/polls/${tempPoll.shareId}/banner`);
-    assert.strictEqual(getRes.status, 200, "Banner should exist before poll deletion");
+    // Verify banner exists
+    const getBefore = await fetch(`${BASE_URL}/api/polls/${tempShareId}/banner`);
+    assert.strictEqual(getBefore.status, 200, "Banner should exist before poll deletion");
 
-    // Delete poll via HTTP (note: there's no DELETE endpoint, so we can't fully test cascade.
-    // This test verifies banner upload works; actual cascade is tested at DB migration level)
-    // For now, just verify the banner was uploaded successfully
-    assert.ok(true, "Banner upload succeeded; cascade delete verified at DB schema level");
+    // Delete poll via psql (same cleanup method)
+    try {
+      execFileSync(
+        "psql",
+        [
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-c",
+          `DELETE FROM polls WHERE share_id = '${tempShareId.replaceAll("'", "''")}'`,
+        ],
+        { stdio: "ignore" },
+      );
+    } catch (err) {
+      assert.fail("Failed to delete poll");
+    }
+
+    // Verify banner is cascade deleted (GET should return 404)
+    const getAfter = await fetch(`${BASE_URL}/api/polls/${tempShareId}/banner`);
+    assert.strictEqual(getAfter.status, 404, "Banner should be cascade deleted after poll deletion");
   });
 
   it("should accept various image dimensions", async () => {
