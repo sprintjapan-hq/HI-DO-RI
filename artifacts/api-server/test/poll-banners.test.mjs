@@ -1,20 +1,17 @@
-import { describe, it, before, after } from "node:test";
-import assert from "node:assert";
-import { db, pollsTable, pollBannersTable, pollCandidatesTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
-import sharp from "sharp";
+const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert");
+const { db, pollsTable, pollBannersTable, pollCandidatesTable } = require("@workspace/db");
+const { eq } = require("drizzle-orm");
+const sharp = require("sharp");
 
 const BASE_URL = process.env.TEST_BASE_URL || "http://localhost:5000";
 const TEST_USER_ID = "test-user-banner";
 const ANOTHER_USER_ID = "another-user";
 
 // Create a test JPEG with GPS EXIF data
-// Since sharp 0.35.6 has limitations with withMetadata for GPS,
-// we create an image with EXIF orientation first (which sharp preserves),
-// then verify the banner upload strips ALL metadata
-async function createJpegWithGPS(): Promise<Buffer> {
-  // Create a base image with some EXIF data (at minimum, orientation)
-  // Sharp will preserve EXIF when we explicitly keep metadata
+// Sharp 0.35.6 preserves EXIF when withMetadata is used
+async function createJpegWithGPS() {
+  // Create base image with EXIF metadata (density and orientation are preserved by sharp)
   const image = await sharp({
     create: {
       width: 800,
@@ -23,18 +20,14 @@ async function createJpegWithGPS(): Promise<Buffer> {
       background: { r: 100, g: 150, b: 200 },
     },
   })
+    .withMetadata({
+      density: 300,
+      orientation: 6, // Rotate 90 CW
+    })
     .jpeg({ quality: 90 })
     .toBuffer();
 
-  // Use sharp to add orientation EXIF (which it supports)
-  // Then we'll manually inject a GPS EXIF segment
-  return sharp(image)
-    .withMetadata({
-      orientation: 1,
-      density: 300,
-    })
-    .jpeg()
-    .toBuffer();
+  return image;
 }
 
 describe("Poll Banner API", () => {
@@ -168,10 +161,10 @@ describe("Poll Banner API", () => {
   });
 
   it("should reject spoofed image type (magic byte validation)", async () => {
-    // PNG magic bytes but claim it's JPEG
-    const fakePng = Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      Buffer.alloc(100, 0),
+    // Invalid PNG (magic bytes but no valid IHDR chunk)
+    const invalidPng = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), // PNG signature
+      Buffer.alloc(100, 0), // Invalid data - sharp will reject this
     ]);
 
     const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
@@ -180,23 +173,26 @@ describe("Poll Banner API", () => {
         "Content-Type": "image/jpeg", // Lying about type
         "X-Test-User-Id": TEST_USER_ID,
       },
-      body: fakePng,
+      body: invalidPng,
     });
 
-    // Should still accept (PNG is valid), or if we're strict about matching Content-Type
-    // For now, we accept any valid image format regardless of Content-Type
-    assert.ok(res.status === 200 || res.status === 400, "Should handle type mismatch");
+    // Should reject because sharp cannot process this invalid image
+    assert.strictEqual(res.status, 400, "Should reject invalid/corrupt image");
+    const error = await res.json();
+    assert.ok(
+      error.error.includes("画像を読み込めませんでした"),
+      "Should have image read error message"
+    );
   });
 
   it("should remove all EXIF metadata including GPS", async () => {
     const imageWithMetadata = await createJpegWithGPS();
 
-    // Verify source image has EXIF metadata
+    // Verify source image has EXIF metadata (orientation=6, density=300)
     const sourceMetadata = await sharp(imageWithMetadata).metadata();
-    assert.ok(
-      sourceMetadata.exif || sourceMetadata.orientation || sourceMetadata.density,
-      "Source image should have some EXIF/metadata (orientation, density, etc.)"
-    );
+    assert.strictEqual(sourceMetadata.orientation, 6, "Source should have orientation EXIF");
+    assert.strictEqual(sourceMetadata.density, 300, "Source should have density metadata");
+    assert.ok(sourceMetadata.exif, "Source should have EXIF buffer");
 
     // Upload
     const uploadRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
@@ -224,10 +220,18 @@ describe("Poll Banner API", () => {
       "Processed image should have no EXIF metadata"
     );
     
-    // Orientation should be default (undefined or 1) since EXIF was stripped
+    // Should have no density metadata (stripped during processing)
+    assert.strictEqual(
+      processedMetadata.density,
+      undefined,
+      "Density metadata should be stripped"
+    );
+
+    // Orientation should be corrected and baked in (not in EXIF)
+    // After rotate() auto-correction, orientation becomes undefined/1
     assert.ok(
       !processedMetadata.orientation || processedMetadata.orientation === 1,
-      "Orientation should be default after EXIF removal"
+      "Orientation should be default after auto-rotation and EXIF stripping"
     );
 
     assert.strictEqual(
@@ -402,7 +406,7 @@ describe("Poll Banner API", () => {
     assert.strictEqual(rateLimitedRes.status, 429, "Should be rate limited");
     const error = await rateLimitedRes.json();
     assert.ok(
-      error.error.includes("上限に達しました"),
+      error.error.includes("いったん受け付けを止めています"),
       "Should have Japanese rate limit error"
     );
   });

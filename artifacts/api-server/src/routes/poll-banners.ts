@@ -168,7 +168,7 @@ router.put("/polls/:shareId/banner", async (req, res): Promise<void> => {
 
   // Rate limit check
   if (!checkBannerRateLimit(poll.id, userId)) {
-    res.status(429).json({ error: "バナー画像の変更回数が上限に達しました。しばらく経ってからお試しください。" });
+    res.status(429).json({ error: "短い時間に画像の変更が続いたため、いったん受け付けを止めています。しばらく時間をおいてから、もう一度お試しください。" });
     return;
   }
 
@@ -273,7 +273,7 @@ router.delete("/polls/:shareId/banner", async (req, res): Promise<void> => {
 
   // Rate limit check
   if (!checkBannerRateLimit(poll.id, userId)) {
-    res.status(429).json({ error: "バナー画像の変更回数が上限に達しました。しばらく経ってからお試しください。" });
+    res.status(429).json({ error: "短い時間に画像の変更が続いたため、いったん受け付けを止めています。しばらく時間をおいてから、もう一度お試しください。" });
     return;
   }
 

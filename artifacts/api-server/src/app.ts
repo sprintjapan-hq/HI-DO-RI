@@ -44,6 +44,15 @@ app.put("/api/polls/:shareId/banner", express.raw({
   limit: '5mb',
 }));
 
+// Error handler for banner upload body too large (413)
+app.use("/api/polls/:shareId/banner", (err: any, req: any, res: any, next: any) => {
+  if (err && err.type === 'entity.too.large') {
+    res.status(413).json({ error: "画像のサイズが大きすぎます。5MB以下の画像を選んでください。" });
+  } else {
+    next(err);
+  }
+});
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
