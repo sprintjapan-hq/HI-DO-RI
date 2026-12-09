@@ -144,12 +144,21 @@ router.post("/polls", async (req, res): Promise<void> => {
   // to provide a more user-friendly error message
   const bodyTitle = typeof req.body?.title === "string" ? req.body.title.trim() : "";
   const bodyCandidates = Array.isArray(req.body?.candidates)
-    ? req.body.candidates.filter((c) => typeof c === "string" && c.trim())
+    ? req.body.candidates.filter((c: unknown) => typeof c === "string" && c.trim())
     : [];
 
   if (!bodyTitle || bodyCandidates.length < 1) {
     res.status(400).json({ error: "イベント名と1件以上の候補日を入力してください。" });
     return;
+  }
+
+  // Check deadline validity before Zod parsing (which uses coerce.date)
+  if (req.body?.deadline && typeof req.body.deadline === "string" && req.body.deadline.trim()) {
+    const deadlineDate = new Date(req.body.deadline);
+    if (isNaN(deadlineDate.getTime())) {
+      res.status(400).json({ error: "締切の日時が正しくありません。年は4桁で入力してください。" });
+      return;
+    }
   }
 
   const parsed = CreatePollBody.safeParse(req.body);
@@ -166,10 +175,6 @@ router.post("/polls", async (req, res): Promise<void> => {
     const end = new Date(slot.end);
     return end > start ? [[slot.label.trim(), { start, end }] as const] : [];
   }));
-  if (parsed.data.deadline && isNaN(parsed.data.deadline.getTime())) {
-    res.status(400).json({ error: "締切の日時が正しくありません。年は4桁で入力してください。" });
-    return;
-  }
 
   const shareId = randomBytes(6).toString("base64url");
   const adminKey = randomBytes(24).toString("base64url");
