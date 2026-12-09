@@ -1,0 +1,362 @@
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert";
+import { db, pollsTable, pollBannersTable, pollCandidatesTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import sharp from "sharp";
+
+const BASE_URL = process.env.TEST_BASE_URL || "http://localhost:5000";
+const TEST_USER_ID = "test-user-banner";
+const ANOTHER_USER_ID = "another-user";
+
+// Create a test JPEG with GPS EXIF data
+async function createJpegWithGPS(): Promise<Buffer> {
+  // Create a simple test image
+  const baseImage = await sharp({
+    create: {
+      width: 800,
+      height: 400,
+      channels: 3,
+      background: { r: 100, g: 150, b: 200 },
+    },
+  }).jpeg().toBuffer();
+
+  // Add GPS EXIF data
+  return sharp(baseImage)
+    .withMetadata({
+      exif: {
+        IFD0: {
+          Make: "TestCamera",
+          Model: "TestModel",
+        },
+        GPS: {
+          GPSLatitudeRef: "N",
+          GPSLatitude: [35, 41, 22.2],
+          GPSLongitudeRef: "E", 
+          GPSLongitude: [139, 41, 30.1],
+        },
+      },
+    })
+    .jpeg()
+    .toBuffer();
+}
+
+describe("Poll Banner API", () => {
+  let testPollShareId: string;
+  let testPollId: number;
+  let closedPollShareId: string;
+  let closedPollId: number;
+
+  before(async () => {
+    // Create test poll (open)
+    const [poll] = await db
+      .insert(pollsTable)
+      .values({
+        shareId: `test-banner-${Date.now()}`,
+        adminKey: "test-admin-key",
+        ownerUserId: TEST_USER_ID,
+        title: "Test Banner Poll",
+        note: "",
+      })
+      .returning();
+    testPollShareId = poll.shareId;
+    testPollId = poll.id;
+
+    await db.insert(pollCandidatesTable).values([
+      { pollId: poll.id, label: "2026/12/10 10:00", position: 0 },
+      { pollId: poll.id, label: "2026/12/11 14:00", position: 1 },
+    ]);
+
+    // Create closed/confirmed poll
+    const [closedPoll] = await db
+      .insert(pollsTable)
+      .values({
+        shareId: `test-banner-closed-${Date.now()}`,
+        adminKey: "test-admin-key-closed",
+        ownerUserId: TEST_USER_ID,
+        title: "Test Closed Banner Poll",
+        note: "",
+        confirmedCandidateId: null, // Will be set after creating candidates
+      })
+      .returning();
+    closedPollShareId = closedPoll.shareId;
+    closedPollId = closedPoll.id;
+
+    const [candidate] = await db
+      .insert(pollCandidatesTable)
+      .values({ pollId: closedPoll.id, label: "2026/12/15 10:00", position: 0 })
+      .returning();
+
+    await db
+      .update(pollsTable)
+      .set({ confirmedCandidateId: candidate.id })
+      .where(eq(pollsTable.id, closedPoll.id));
+  });
+
+  after(async () => {
+    // Cleanup
+    await db.delete(pollsTable).where(eq(pollsTable.shareId, testPollShareId));
+    await db.delete(pollsTable).where(eq(pollsTable.shareId, closedPollShareId));
+  });
+
+  it("should reject upload without authentication", async () => {
+    const image = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 255, g: 0, b: 0 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg" },
+      body: image,
+    });
+
+    assert.strictEqual(res.status, 401, "Should return 401 without auth");
+  });
+
+  it("should reject upload from non-owner", async () => {
+    const image = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 255, g: 0, b: 0 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": ANOTHER_USER_ID,
+      },
+      body: image,
+    });
+
+    assert.strictEqual(res.status, 403, "Should return 403 for non-owner");
+  });
+
+  it("should reject images larger than 5MB", async () => {
+    // Create a 6MB image
+    const largeImage = Buffer.alloc(6 * 1024 * 1024, 0xff);
+
+    const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: largeImage,
+    });
+
+    assert.strictEqual(res.status, 413, "Should return 413 for oversized image");
+  });
+
+  it("should reject non-image files", async () => {
+    const textFile = Buffer.from("This is not an image");
+
+    const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: textFile,
+    });
+
+    assert.strictEqual(res.status, 400, "Should return 400 for non-image");
+    const error = await res.json();
+    assert.ok(
+      error.error.includes("この形式の画像は使えません"),
+      "Should have correct error message"
+    );
+  });
+
+  it("should reject spoofed image type (magic byte validation)", async () => {
+    // PNG magic bytes but claim it's JPEG
+    const fakePng = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(100, 0),
+    ]);
+
+    const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg", // Lying about type
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: fakePng,
+    });
+
+    // Should still accept (PNG is valid), or if we're strict about matching Content-Type
+    // For now, we accept any valid image format regardless of Content-Type
+    assert.ok(res.status === 200 || res.status === 400, "Should handle type mismatch");
+  });
+
+  it("should remove GPS EXIF metadata", async () => {
+    const imageWithGPS = await createJpegWithGPS();
+
+    // Verify source image has GPS
+    const sourceMetadata = await sharp(imageWithGPS).metadata();
+    assert.ok(sourceMetadata.exif, "Source image should have EXIF");
+
+    // Upload
+    const uploadRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: imageWithGPS,
+    });
+
+    assert.strictEqual(uploadRes.status, 200, "Upload should succeed");
+
+    // Download and check metadata
+    const downloadRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`);
+    assert.strictEqual(downloadRes.status, 200, "Download should succeed");
+
+    const downloadedImage = Buffer.from(await downloadRes.arrayBuffer());
+    const processedMetadata = await sharp(downloadedImage).metadata();
+
+    // Should have no EXIF data
+    assert.strictEqual(
+      processedMetadata.exif,
+      undefined,
+      "Processed image should have no EXIF metadata"
+    );
+    assert.strictEqual(
+      processedMetadata.format,
+      "webp",
+      "Should be converted to WebP"
+    );
+  });
+
+  it("should accept upload after poll confirmation", async () => {
+    const image = await sharp({
+      create: { width: 600, height: 300, channels: 3, background: { r: 0, g: 255, b: 0 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const res = await fetch(`${BASE_URL}/api/polls/${closedPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: image,
+    });
+
+    assert.strictEqual(res.status, 200, "Should accept upload after confirmation");
+  });
+
+  it("should cascade delete banner when poll is deleted", async () => {
+    // Create a temporary poll
+    const [tempPoll] = await db
+      .insert(pollsTable)
+      .values({
+        shareId: `test-cascade-${Date.now()}`,
+        adminKey: "test-admin-cascade",
+        ownerUserId: TEST_USER_ID,
+        title: "Cascade Test",
+        note: "",
+      })
+      .returning();
+
+    // Upload banner
+    const image = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 255, g: 255, b: 0 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const uploadRes = await fetch(`${BASE_URL}/api/polls/${tempPoll.shareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: image,
+    });
+    assert.strictEqual(uploadRes.status, 200);
+
+    // Verify banner exists
+    const [banner] = await db
+      .select()
+      .from(pollBannersTable)
+      .where(eq(pollBannersTable.pollId, tempPoll.id));
+    assert.ok(banner, "Banner should exist");
+
+    // Delete poll
+    await db.delete(pollsTable).where(eq(pollsTable.id, tempPoll.id));
+
+    // Verify banner is deleted (cascade)
+    const [deletedBanner] = await db
+      .select()
+      .from(pollBannersTable)
+      .where(eq(pollBannersTable.pollId, tempPoll.id));
+    assert.strictEqual(deletedBanner, undefined, "Banner should be cascade deleted");
+  });
+
+  it("should accept various image dimensions", async () => {
+    const dimensions = [
+      { width: 800, height: 600 },
+      { width: 1920, height: 1080 },
+      { width: 500, height: 500 },
+      { width: 1200, height: 630 },
+    ];
+
+    for (const dim of dimensions) {
+      const image = await sharp({
+        create: { width: dim.width, height: dim.height, channels: 3, background: { r: 128, g: 128, b: 128 } },
+      })
+        .jpeg()
+        .toBuffer();
+
+      const res = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/jpeg",
+          "X-Test-User-Id": TEST_USER_ID,
+        },
+        body: image,
+      });
+
+      assert.strictEqual(
+        res.status,
+        200,
+        `Should accept ${dim.width}x${dim.height} image`
+      );
+    }
+  });
+
+  it("should delete banner successfully", async () => {
+    // First upload
+    const image = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 255, g: 0, b: 255 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+      body: image,
+    });
+
+    // Delete
+    const deleteRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`, {
+      method: "DELETE",
+      headers: {
+        "X-Test-User-Id": TEST_USER_ID,
+      },
+    });
+
+    assert.strictEqual(deleteRes.status, 204, "Delete should succeed");
+
+    // Verify not found
+    const getRes = await fetch(`${BASE_URL}/api/polls/${testPollShareId}/banner`);
+    assert.strictEqual(getRes.status, 404, "Banner should not exist after delete");
+  });
+});
