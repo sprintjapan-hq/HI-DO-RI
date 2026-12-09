@@ -18,6 +18,7 @@
 //   export type Post = typeof postsTable.$inferSelect;
 
 export * from "./polls";
+export * from "./poll-banners";
 export * from "./feature-requests";
 export * from "./calendar-connections";
 export * from "./poll-calendar-events";

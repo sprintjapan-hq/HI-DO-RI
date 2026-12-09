@@ -491,3 +491,51 @@ export const ConfirmPollResponse = zod.object({
 })
 
 
+/**
+ * @summary Get the banner image for a poll
+ */
+export const getPollBannerPathShareIdMin = 6;
+export const getPollBannerPathShareIdMax = 32;
+
+
+
+export const GetPollBannerParams = zod.object({
+  "shareId": zod.coerce.string().min(getPollBannerPathShareIdMin).max(getPollBannerPathShareIdMax)
+})
+
+export const GetPollBannerResponse = zod.unknown()
+
+
+/**
+ * @summary Upload or replace the banner image for an owned poll
+ */
+export const uploadPollBannerPathShareIdMin = 6;
+export const uploadPollBannerPathShareIdMax = 32;
+
+
+
+export const UploadPollBannerParams = zod.object({
+  "shareId": zod.coerce.string().min(uploadPollBannerPathShareIdMin).max(uploadPollBannerPathShareIdMax)
+})
+
+export const UploadPollBannerResponse = zod.object({
+  "success": zod.boolean(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete the banner image for an owned poll
+ */
+export const deletePollBannerPathShareIdMin = 6;
+export const deletePollBannerPathShareIdMax = 32;
+
+
+
+export const DeletePollBannerParams = zod.object({
+  "shareId": zod.coerce.string().min(deletePollBannerPathShareIdMin).max(deletePollBannerPathShareIdMax)
+})
+
+export const DeletePollBannerResponse = zod.void()
+
+

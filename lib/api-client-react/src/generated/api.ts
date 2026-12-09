@@ -35,6 +35,7 @@ import type {
   LegacyPollClaimInput,
   OrganizerPollSummary,
   Poll,
+  PollBannerResult,
   PollConfirmationInput,
   PollInput,
   PollResponse,
@@ -1239,5 +1240,225 @@ export const useConfirmPoll = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getConfirmPollMutationOptions(options));
+    }
+
+export const getGetPollBannerUrl = (shareId: string,) => {
+
+
+
+
+  return `/api/polls/${shareId}/banner`
+}
+
+/**
+ * @summary Get the banner image for a poll
+ */
+export const getPollBanner = async (shareId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetPollBannerUrl(shareId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPollBannerQueryKey = (shareId: string,) => {
+    return [
+    `/api/polls/${shareId}/banner`
+    ] as const;
+    }
+
+
+export const getGetPollBannerQueryOptions = <TData = Awaited<ReturnType<typeof getPollBanner>>, TError = ErrorType<ErrorResponse>>(shareId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPollBanner>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPollBannerQueryKey(shareId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPollBanner>>> = ({ signal }) => getPollBanner(shareId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: shareId !== null && shareId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPollBanner>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPollBannerQueryResult = NonNullable<Awaited<ReturnType<typeof getPollBanner>>>
+export type GetPollBannerQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get the banner image for a poll
+ */
+
+export function useGetPollBanner<TData = Awaited<ReturnType<typeof getPollBanner>>, TError = ErrorType<ErrorResponse>>(
+ shareId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPollBanner>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPollBannerQueryOptions(shareId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUploadPollBannerUrl = (shareId: string,) => {
+
+
+
+
+  return `/api/polls/${shareId}/banner`
+}
+
+/**
+ * @summary Upload or replace the banner image for an owned poll
+ */
+export const uploadPollBanner = async (shareId: string,
+    uploadPollBannerBody: Blob, options?: Parameters<typeof customFetch>[1]): Promise<PollBannerResult> => {
+
+  return customFetch<PollBannerResult>(getUploadPollBannerUrl(shareId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'image/jpeg', ...options?.headers },
+    body: uploadPollBannerBody
+  }
+);}
+
+
+
+
+
+export const getUploadPollBannerMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPollBanner>>, TError,{shareId: string;data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadPollBanner>>, TError,{shareId: string;data: BodyType<Blob>}, TContext> => {
+
+const mutationKey = ['uploadPollBanner'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadPollBanner>>, {shareId: string;data: BodyType<Blob>}> = (props) => {
+          const {shareId,data} = props ?? {};
+
+          return  uploadPollBanner(shareId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadPollBannerMutationResult = NonNullable<Awaited<ReturnType<typeof uploadPollBanner>>>
+    export type UploadPollBannerMutationBody = BodyType<Blob>
+    export type UploadPollBannerMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Upload or replace the banner image for an owned poll
+ */
+export const useUploadPollBanner = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPollBanner>>, TError,{shareId: string;data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof uploadPollBanner>>,
+        TError,
+        {shareId: string;data: BodyType<Blob>},
+        TContext
+      > => {
+      return useMutation(getUploadPollBannerMutationOptions(options));
+    }
+
+export const getDeletePollBannerUrl = (shareId: string,) => {
+
+
+
+
+  return `/api/polls/${shareId}/banner`
+}
+
+/**
+ * @summary Delete the banner image for an owned poll
+ */
+export const deletePollBanner = async (shareId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeletePollBannerUrl(shareId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePollBannerMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePollBanner>>, TError,{shareId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePollBanner>>, TError,{shareId: string}, TContext> => {
+
+const mutationKey = ['deletePollBanner'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePollBanner>>, {shareId: string}> = (props) => {
+          const {shareId} = props ?? {};
+
+          return  deletePollBanner(shareId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePollBannerMutationResult = NonNullable<Awaited<ReturnType<typeof deletePollBanner>>>
+
+    export type DeletePollBannerMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Delete the banner image for an owned poll
+ */
+export const useDeletePollBanner = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePollBanner>>, TError,{shareId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deletePollBanner>>,
+        TError,
+        {shareId: string},
+        TContext
+      > => {
+      return useMutation(getDeletePollBannerMutationOptions(options));
     }
 

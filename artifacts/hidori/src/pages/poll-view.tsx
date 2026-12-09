@@ -27,6 +27,8 @@ import { formatDateTime } from "@/lib/events";
 import { buildParticipantCalendarLinks } from "@/lib/calendar-links";
 import { needsGoogleCalendarReconnect } from "@/lib/google-calendar-error";
 import { CalendarConnection } from "@/components/calendar-connection";
+import { BannerImage } from "@/components/banner-image";
+import { BannerUpload } from "@/components/banner-upload";
 
 const responseSchema = z.object({
   name: z.string().min(1, "お名前を入力してください").max(80, "80文字以内で入力してください"),
@@ -90,6 +92,9 @@ export default function PollView() {
   } | null>(null);
   const responseFormRef = useRef<HTMLFormElement>(null);
   const responseHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
+  const [showBannerEdit, setShowBannerEdit] = useState(false);
+  const [isBannerUploading, setIsBannerUploading] = useState(false);
 
   const { register, handleSubmit, control, formState, reset } = useForm<ResponseFormValues>({
     resolver: zodResolver(responseSchema),
@@ -110,6 +115,74 @@ export default function PollView() {
       });
     }
   }, [poll, reset, formState.isDirty, formState.submitCount, editingResponse]);
+
+  // Load banner image
+  useEffect(() => {
+    if (!poll) return;
+    const url = `/api/polls/${poll.shareId}/banner?v=${poll.id}`;
+    fetch(url, { method: "HEAD" })
+      .then((res) => {
+        if (res.ok) {
+          setBannerUrl(url);
+        } else {
+          setBannerUrl(null);
+        }
+      })
+      .catch(() => setBannerUrl(null));
+  }, [poll]);
+
+  const handleBannerUpload = async (file: File) => {
+    if (!poll) return;
+    setIsBannerUploading(true);
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/banner`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": file.type,
+        },
+        body: file,
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "アップロードに失敗しました");
+      }
+      
+      const result = await response.json();
+      setBannerUrl(`/api/polls/${poll.shareId}/banner?v=${Date.now()}`);
+      toast.success("バナー画像を更新しました");
+      setShowBannerEdit(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "アップロードに失敗しました";
+      toast.error(message);
+    } finally {
+      setIsBannerUploading(false);
+    }
+  };
+
+  const handleBannerDelete = async () => {
+    if (!poll) return;
+    setIsBannerUploading(true);
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/banner`, {
+        method: "DELETE",
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "削除に失敗しました");
+      }
+      
+      setBannerUrl(null);
+      toast.success("バナー画像を削除しました");
+      setShowBannerEdit(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "削除に失敗しました";
+      toast.error(message);
+    } finally {
+      setIsBannerUploading(false);
+    }
+  };
 
   const editResponse = (responseId: number) => {
     if (!poll || poll.isClosed || createResponse.isPending) return;
@@ -385,6 +458,53 @@ export default function PollView() {
       )}
 
       <div className="space-y-8 animate-in fade-in duration-700">
+        {/* Banner Image */}
+        <div className="space-y-4">
+          {isAdmin && showBannerEdit ? (
+            <div className="rounded-lg border border-primary/20 bg-card p-6">
+              <BannerUpload
+                pollTitle={poll.title}
+                currentBannerUrl={bannerUrl || undefined}
+                onUpload={handleBannerUpload}
+                onDelete={handleBannerDelete}
+                isUploading={isBannerUploading}
+              />
+              <div className="mt-4 flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowBannerEdit(false)}
+                  disabled={isBannerUploading}
+                >
+                  キャンセル
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="relative group">
+              <BannerImage 
+                src={bannerUrl || "/default-banner.svg"} 
+                alt={poll.title}
+              />
+              {isAdmin && (
+                <div className="absolute top-2 right-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setShowBannerEdit(true)}
+                    className="opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <Pencil className="mr-2 h-4 w-4" />
+                    バナーを編集
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* Header Section */}
         <div className="space-y-4">
           <h1 className="text-2xl sm:text-3xl font-serif font-bold text-foreground leading-tight">

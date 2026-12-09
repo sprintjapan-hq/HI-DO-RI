@@ -25,6 +25,7 @@ export * from './healthStatus';
 export * from './legacyPollClaimInput';
 export * from './organizerPollSummary';
 export * from './poll';
+export * from './pollBannerResult';
 export * from './pollCandidate';
 export * from './pollConfirmationInput';
 export * from './pollInput';

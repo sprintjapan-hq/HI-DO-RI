@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1a1a;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#2d2d2d;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg-gradient)"/>
+  
+  <!-- Logo icon (simplified calendar icon) -->
+  <g transform="translate(80, 180)">
+    <!-- Calendar base -->
+    <rect x="0" y="20" width="120" height="120" rx="8" fill="none" stroke="#ff8033" stroke-width="4"/>
+    
+    <!-- Calendar rings -->
+    <circle cx="30" cy="10" r="8" fill="none" stroke="#ff8033" stroke-width="4"/>
+    <circle cx="90" cy="10" r="8" fill="none" stroke="#ff8033" stroke-width="4"/>
+    
+    <!-- Calendar grid -->
+    <line x1="40" y1="40" x2="80" y2="40" stroke="#ff8033" stroke-width="3"/>
+    <line x1="40" y1="70" x2="80" y2="70" stroke="#ff8033" stroke-width="3"/>
+    <line x1="40" y1="100" x2="80" y2="100" stroke="#ff8033" stroke-width="3"/>
+    
+    <line x1="40" y1="40" x2="40" y2="120" stroke="#ff8033" stroke-width="3"/>
+    <line x1="80" y1="40" x2="80" y2="120" stroke="#ff8033" stroke-width="3"/>
+    
+    <!-- Clock symbol -->
+    <circle cx="110" cy="130" r="30" fill="none" stroke="#ff8033" stroke-width="4"/>
+    <line x1="110" y1="130" x2="110" y2="115" stroke="#ff8033" stroke-width="3"/>
+    <line x1="110" y1="130" x2="120" y2="140" stroke="#ff8033" stroke-width="3"/>
+  </g>
+  
+  <!-- Brand name -->
+  <text x="260" y="280" font-family="'Arial Black', 'Arial', sans-serif" font-size="80" font-weight="900" fill="#ff8033" letter-spacing="-2">HI-DO-RI</text>
+  
+  <!-- Tagline -->
+  <text x="260" y="345" font-family="'Hiragino Sans', 'Yu Gothic', 'Meiryo', sans-serif" font-size="28" fill="#e0e0e0">イベント日程調整アプリ</text>
+  
+  <!-- Catchphrase -->
+  <text x="260" y="410" font-family="'Hiragino Sans', 'Yu Gothic', 'Meiryo', sans-serif" font-size="32" font-weight="600" fill="#ffffff">集まる日を、なるはやで決めたい。</text>
+  
+  <!-- Footer -->
+  <text x="80" y="560" font-family="'Arial', sans-serif" font-size="18" fill="#999999">主催者がリンクを配るだけ · Produce by SPRINT Japan</text>
+</svg>

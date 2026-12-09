@@ -253,6 +253,11 @@ export interface LegacyPollClaimInput {
   claimToken: string;
 }
 
+export interface PollBannerResult {
+  success: boolean;
+  updatedAt: string;
+}
+
 export type ErrorResponseCode = typeof ErrorResponseCode[keyof typeof ErrorResponseCode];
 
 

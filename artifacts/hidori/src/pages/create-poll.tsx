@@ -16,6 +16,7 @@ import { saveEvent } from "@/lib/events";
 import { needsGoogleCalendarReconnect } from "@/lib/google-calendar-error";
 import { toast } from "sonner";
 import { CalendarConnection } from "@/components/calendar-connection";
+import { BannerUpload } from "@/components/banner-upload";
 import { trackEvent } from "@/lib/analytics";
 
 const formSchema = z.object({
@@ -39,6 +40,8 @@ export default function CreatePoll() {
   const [generatorCondition, setGeneratorCondition] = useState("");
   const [generatedSlots, setGeneratedSlots] = useState<CalendarCandidateSlot[]>([]);
   const [titleFocused, setTitleFocused] = useState(false);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [isBannerUploading, setIsBannerUploading] = useState(false);
 
   useEffect(() => {
     if (!titleFocused) return;
@@ -50,7 +53,11 @@ export default function CreatePoll() {
     defaultValues: { title: "", note: "", candidatesText: "", deadline: "" },
   });
 
-  const onSubmit = (data: FormValues) => {
+  const handleBannerUpload = async (file: File) => {
+    setBannerFile(file);
+  };
+
+  const onSubmit = async (data: FormValues) => {
     trackEvent("form_submit");
     
     if (!user) {
@@ -59,6 +66,7 @@ export default function CreatePoll() {
       return;
     }
     const candidates = data.candidatesText.split("\n").map((line) => line.trim()).filter(Boolean);
+    
     createPoll.mutate(
       {
         data: {
@@ -70,7 +78,7 @@ export default function CreatePoll() {
         },
       },
       {
-        onSuccess: (poll) => {
+        onSuccess: async (poll) => {
           saveEvent({
             shareId: poll.shareId,
             title: poll.title,
@@ -78,6 +86,31 @@ export default function CreatePoll() {
             deadline: poll.deadline,
           }, user.id);
           queryClient.invalidateQueries({ queryKey: getListOrganizerPollsQueryKey() });
+          
+          // Upload banner if selected
+          if (bannerFile) {
+            setIsBannerUploading(true);
+            try {
+              const response = await fetch(`/api/polls/${poll.shareId}/banner`, {
+                method: "PUT",
+                headers: {
+                  "Content-Type": bannerFile.type,
+                },
+                body: bannerFile,
+              });
+              
+              if (!response.ok) {
+                const error = await response.json().catch(() => ({}));
+                throw new Error(error.error || "アップロードに失敗しました");
+              }
+            } catch (error) {
+              const message = error instanceof Error ? error.message : "アップロードに失敗しました";
+              toast.error(`画像をアップロードできませんでした。${message}。画像を設定しなくても出欠表は作成でき、共有ページには標準の画像が表示されます。`);
+            } finally {
+              setIsBannerUploading(false);
+            }
+          }
+          
           toast.success("出欠表を作成しました");
           setLocation(`/p/${poll.shareId}?created=true&admin=${encodeURIComponent(poll.adminKey)}`);
         },
@@ -124,6 +157,13 @@ export default function CreatePoll() {
               <Textarea id="note" placeholder="例: 会場は新宿。19:00開始・2時間ほど" className="min-h-[92px] resize-y bg-background/60" {...register("note")} />
               {errors.note && <p className="text-sm text-destructive">{errors.note.message}</p>}
             </div>
+
+            <BannerUpload
+              pollTitle={getValues("title") || "イベント"}
+              onUpload={handleBannerUpload}
+              isUploading={isBannerUploading}
+              showPreviewLabel={true}
+            />
 
             <div className="space-y-2">
               <Label htmlFor="candidatesText">候補日 <span className="font-normal text-muted-foreground">（1行に1つ）</span></Label>
@@ -205,8 +245,8 @@ export default function CreatePoll() {
 
             <div className="flex flex-col gap-3 border-t border-border/70 pt-6 sm:flex-row sm:items-center sm:justify-between">
               <span className="text-xs text-muted-foreground">1アカウントにつき24時間に10件まで作成できます</span>
-              <Button type="submit" size="lg" className="font-bold shadow-lg shadow-primary/20" disabled={createPoll.isPending}>
-                {createPoll.isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />作成中...</> : <><Plus className="mr-2 h-4 w-4" />出欠表を作る</>}
+              <Button type="submit" size="lg" className="font-bold shadow-lg shadow-primary/20" disabled={createPoll.isPending || isBannerUploading}>
+                {createPoll.isPending || isBannerUploading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{isBannerUploading ? "画像アップロード中..." : "作成中..."}</> : <><Plus className="mr-2 h-4 w-4" />出欠表を作る</>}
               </Button>
             </div>
           </form>

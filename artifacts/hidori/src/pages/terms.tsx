@@ -54,7 +54,19 @@ export default function Terms() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第5条（参加者による回答）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第5条（バナー画像）</h2>
+          <div className="space-y-3">
+            <p>1. 主催者は、任意で出欠表に1枚のバナー画像を設定できます。バナー画像は、その出欠表の共有URLを知っている方が閲覧できます。</p>
+            <p>2. 主催者は、自らが著作権・商標権その他の権利を有する画像、または利用の許諾を得た画像のみを設定するものとします。画像内に含まれる写真、イラスト、ロゴ、テキスト等についても同様とします。</p>
+            <p>3. 人物が写っている画像を設定する場合は、当該人物の同意を得たうえで設定してください。</p>
+            <p>4. 主催者は、次の画像を設定してはなりません：わいせつ、暴力的または差別的な画像、第三者の個人情報が判読できる画像、違法または公序良俗に反する画像、その他当社が不適切と判断する画像。</p>
+            <p>5. 当社は、権利者からの申告があった場合、または本規約違反のおそれがあると認めた場合、事前の通知なくバナー画像を非表示または削除できるものとします。この措置については、第11条（利用制限とデータの削除）を準用します。</p>
+            <p>6. 主催者は、当社に対し、本サービスの提供に必要な範囲で、バナー画像を保存、リサイズ、形式変換および表示することを許諾するものとします。</p>
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="font-serif text-2xl font-bold text-foreground">第6条（参加者による回答）</h2>
           <div className="space-y-3">
             <p>1. 参加者は、サインインせずに、主催者から共有された出欠表へ名前、出欠回答およびコメントを入力できます。</p>
             <p>2. 参加者は、必要に応じてニックネームを使用し、他人になりすますことなく回答してください。</p>
@@ -63,12 +75,12 @@ export default function Terms() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第6条（第三者に関する情報）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第7条（第三者に関する情報）</h2>
           <p>主催者が参加者その他の第三者に関する情報を本サービスへ入力し、または第三者へ本サービスの利用を案内する場合、主催者は必要な説明、同意の取得その他の適法な手続きを自らの責任で行うものとします。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第7条（Google カレンダー連携）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第8条（Google カレンダー連携）</h2>
           <div className="space-y-3">
             <p>1. 主催者は、任意でGoogle カレンダーを本サービスへ連携できます。</p>
             <p>2. 本サービスは、付与された権限の範囲で候補日時の空き状況を確認します。予定の件名や内容を取得することを目的としたものではありません。</p>
@@ -78,17 +90,18 @@ export default function Terms() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第8条（外部サービス）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第9条（外部サービス）</h2>
           <p>本サービスは、Replit、Clerk、Google、Slackその他の外部サービスを利用しています。利用者は、必要に応じて各外部サービスの利用条件にも従うものとします。外部サービスの障害、停止、仕様変更または利用制限により、本サービスの全部または一部を利用できない場合があります。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第9条（禁止事項）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第10条（禁止事項）</h2>
           <p>利用者は、本サービスの利用にあたり、次の行為をしてはなりません。</p>
           <div className="space-y-1">
             <p>・法令、公序良俗または本規約に違反する行為</p>
             <p>・第三者になりすます行為、または虚偽もしくは誤解を招く情報を入力する行為</p>
             <p>・第三者の権利、利益、名誉またはプライバシーを侵害する行為</p>
+            <p>・権利を侵害する画像や不適切な画像の掲載</p>
             <p>・本人の同意なく、利用目的に必要な範囲を超えて第三者の個人情報を入力または公開する行為</p>
             <p>・共有URL、回答機能または機能リクエストを利用した迷惑行為、宣伝、勧誘または嫌がらせ</p>
             <p>・不正アクセス、脆弱性の探索、リバースエンジニアリングその他本サービスの安全性を損なう行為</p>
@@ -99,49 +112,49 @@ export default function Terms() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第10条（知的財産権）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第11条（知的財産権）</h2>
           <p>本サービスを構成するプログラム、デザイン、ロゴ、文章その他のコンテンツに関する知的財産権は、当社または正当な権利者に帰属します。利用者が入力した内容に関する権利は利用者または正当な権利者に留保されます。</p>
           <p>利用者は、当社に対し、本サービスの提供、保守および改善に必要な範囲で、入力内容を取り扱うことを許諾するものとします。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第11条（利用制限とデータの削除）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第12条（利用制限とデータの削除）</h2>
           <p>当社は、利用者が本規約に違反した場合、不正利用またはセキュリティ上の危険がある場合その他本サービスの運営上必要な場合、事前の通知なく、当該利用者による利用を制限し、または関連データを削除できるものとします。ただし、当社は状況に応じて合理的な対応に努めます。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第12条（サービスの変更・中断・終了）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第13条（サービスの変更・中断・終了）</h2>
           <p>当社は、保守、障害対応、セキュリティ対応、外部サービスの変更その他の必要な事情がある場合、本サービスの内容を変更し、または提供を中断もしくは終了することがあります。重大な変更または終了については、合理的な方法で事前にお知らせするよう努めます。ただし、緊急の場合はこの限りではありません。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第13条（保証の否認）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第14条（保証の否認）</h2>
           <p>当社は、本サービスについて、常時利用できること、障害が生じないこと、入力または生成された候補日時が利用者の意図に完全に一致すること、回答内容が正確であること、外部カレンダーへの登録や通知が必ず完了することを保証しません。利用者は、重要な日程および外部サービスへの反映結果を自ら確認してください。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第14条（当社の責任）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第15条（当社の責任）</h2>
           <p>当社の責めに帰すべき事由により利用者に損害が生じた場合、当社は、現実に発生した通常かつ直接の損害について責任を負うものとします。ただし、当社に故意または重大な過失がある場合、および消費者契約法その他の法令により責任の制限が認められない場合は、この限りではありません。</p>
           <p>無料で提供される本サービスについて当社が責任を負う場合、その範囲は、当該損害の原因となった事由、サービスの性質および利用状況等を考慮した合理的な範囲とします。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第15条（個人情報の取扱い）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第16条（個人情報の取扱い）</h2>
           <p>利用者の情報の取扱いについては、当社の「HI-DO-RI プライバシーポリシー」に定めます。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第16条（本規約の変更）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第17条（本規約の変更）</h2>
           <p>当社は、法令に従い、必要に応じて本規約を変更できます。変更後の規約は本ページに掲載し、重要な変更については本サービス上での表示その他の適切な方法により周知します。変更後に本サービスを利用した場合、利用者は変更後の規約に同意したものとみなされます。ただし、法令上、利用者の個別の同意が必要な変更については、当社所定の方法で同意を取得します。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第17条（準拠法・合意管轄）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第18条（準拠法・合意管轄）</h2>
           <p>本規約は日本法に準拠します。本サービスまたは本規約に関して当社と利用者との間に紛争が生じた場合、当社の本店所在地を管轄する地方裁判所を、第一審の専属的合意管轄裁判所とします。</p>
         </section>
 
         <section className="space-y-4">
-          <h2 className="font-serif text-2xl font-bold text-foreground">第18条（お問い合わせ）</h2>
+          <h2 className="font-serif text-2xl font-bold text-foreground">第19条（お問い合わせ）</h2>
           <p>
             本規約に関するお問い合わせは、
             <a
@@ -158,6 +171,7 @@ export default function Terms() {
 
         <footer className="space-y-1 border-t border-border/60 pt-8">
           <p>制定日：2026年9月13日</p>
+          <p>最終更新日：2026年XX月XX日</p>
           <p>スプリントジャパン株式会社</p>
         </footer>
       </article>
