@@ -4,6 +4,7 @@ import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
 import router from "./routes";
+import pollBannersRouter from "./routes/poll-banners";
 import { logger } from "./lib/logger";
 import {
   CLERK_PROXY_PATH,
@@ -36,6 +37,13 @@ app.use(
 );
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ credentials: true, origin: true }));
+
+// Banner upload endpoint needs raw body parsing (before express.json())
+app.put("/api/polls/:shareId/banner", express.raw({ 
+  type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'],
+  limit: '5mb',
+}));
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -49,5 +57,6 @@ app.use(
 );
 
 app.use("/api", router);
+app.use("/api", pollBannersRouter);
 
 export default app;
