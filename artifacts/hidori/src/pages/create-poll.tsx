@@ -25,7 +25,12 @@ const formSchema = z.object({
   candidatesText: z.string().min(1, "候補日を入力してください")
     .refine((value) => value.split("\n").map((line) => line.trim()).filter(Boolean).length >= 1, "候補日を1つ以上入力してください")
     .refine((value) => value.split("\n").map((line) => line.trim()).filter(Boolean).length <= 20, "候補日は20個までです"),
-  deadline: z.string().optional(),
+  deadline: z.string().optional()
+    .refine((value) => {
+      if (!value) return true;
+      const date = new Date(value);
+      return !isNaN(date.getTime());
+    }, "締切の日時が正しくありません。年は4桁で入力してください。"),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -238,9 +243,9 @@ export default function CreatePoll() {
               <Label htmlFor="deadline" className="flex items-center gap-2">
                 回答締切 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">任意</span>
               </Label>
-              <Input id="deadline" type="datetime-local" className="bg-background/60 sm:max-w-xs" {...register("deadline")} />
-              <p className="text-xs text-muted-foreground">締切を過ぎると参加者は回答できなくなります。</p>
+              <Input id="deadline" type="datetime-local" className="bg-background/60 sm:max-w-xs" max="2099-12-31T23:59" {...register("deadline")} />
               {errors.deadline && <p className="text-sm text-destructive">{errors.deadline.message}</p>}
+              <p className="text-xs text-muted-foreground">締切を過ぎると参加者は回答できなくなります。</p>
             </div>
 
             <div className="flex flex-col gap-3 border-t border-border/70 pt-6 sm:flex-row sm:items-center sm:justify-between">
