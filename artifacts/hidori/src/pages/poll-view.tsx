@@ -101,6 +101,7 @@ export default function PollView() {
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [showBannerEdit, setShowBannerEdit] = useState(false);
   const [isBannerUploading, setIsBannerUploading] = useState(false);
+  const [isDownloadingCSV, setIsDownloadingCSV] = useState(false);
 
   const { register, handleSubmit, control, formState, reset } = useForm<ResponseFormValues>({
     resolver: zodResolver(responseSchema),
@@ -167,7 +168,7 @@ export default function PollView() {
     e.preventDefault();
     setPasscodeError("");
     setIsVerifying(true);
-    
+
     try {
       const response = await fetch(`/api/polls/${shareId}/passcode/verify`, {
         method: "POST",
@@ -175,13 +176,13 @@ export default function PollView() {
         body: JSON.stringify({ passcode }),
         credentials: "include",
       });
-      
+
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         setPasscodeError(error.error || "合言葉の確認に失敗しました");
         return;
       }
-      
+
       queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
       setPasscode("");
     } catch (error) {
@@ -190,24 +191,24 @@ export default function PollView() {
       setIsVerifying(false);
     }
   };
-  
+
   const handlePasscodeSet = async () => {
     if (!poll || !newPasscode.trim()) return;
     setPasscodeSettingError("");
-    
+
     try {
       const response = await fetch(`/api/polls/${poll.shareId}/passcode`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ passcode: newPasscode }),
       });
-      
+
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         setPasscodeSettingError(error.error || "設定に失敗しました");
         return;
       }
-      
+
       toast.success("合言葉を設定しました");
       setShowPasscodeSettings(false);
       setNewPasscode("");
@@ -216,29 +217,69 @@ export default function PollView() {
       setPasscodeSettingError("設定に失敗しました");
     }
   };
-  
+
   const handlePasscodeRemove = async () => {
     if (!poll) return;
     if (!confirm("合言葉を外すと、リンクを知っている人は誰でも見られるようになります。本当に外しますか？")) {
       return;
     }
-    
+
     try {
       const response = await fetch(`/api/polls/${poll.shareId}/passcode`, {
         method: "DELETE",
       });
-      
+
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         toast.error(error.error || "削除に失敗しました");
         return;
       }
-      
+
       toast.success("合言葉を削除しました");
       setShowPasscodeSettings(false);
       queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
     } catch (error) {
       toast.error("削除に失敗しました");
+    }
+  };
+
+  const handleDownloadCSV = async () => {
+    if (!poll) return;
+    setIsDownloadingCSV(true);
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/responses.csv`, {
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "ダウンロードに失敗しました");
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+
+      const contentDisposition = response.headers.get("content-disposition");
+      let filename = `hidori-responses-${poll.shareId}.csv`;
+      if (contentDisposition) {
+        const match = contentDisposition.match(/filename="(.+)"/);
+        if (match) filename = match[1];
+      }
+
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      toast.success("CSVをダウンロードしました");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "ダウンロードに失敗しました";
+      toast.error(message);
+    } finally {
+      setIsDownloadingCSV(false);
     }
   };
 
@@ -844,7 +885,7 @@ export default function PollView() {
                       参加者
                     </div>
                   </th>
-                  {poll.candidates.filter(c => !poll.isClosed || c.id === poll.confirmedCandidateId).map(c => {
+                  {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map(c => {
                     const isConfirmed = poll.confirmedCandidateId === c.id;
                     return (
                     <th key={c.id} className="p-4 font-medium text-center min-w-[100px] border-l border-border/40">
@@ -870,7 +911,7 @@ export default function PollView() {
                       {poll.responses.length}人 回答済
                     </span>
                   </td>
-                  {poll.candidates.filter(c => !poll.isClosed || c.id === poll.confirmedCandidateId).map(c => (
+                  {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map(c => (
                     <td key={c.id} className="p-4 text-center border-l border-border/40">
                       <div className="flex flex-col items-center gap-1">
                         <span className={cn(
@@ -912,7 +953,7 @@ export default function PollView() {
                         )}
                       </div>
                     </td>
-                    {poll.candidates.filter(c => !poll.isClosed || c.id === poll.confirmedCandidateId).map((c, displayIndex) => {
+                    {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map((c, displayIndex) => {
                       const originalIndex = poll.candidates.findIndex(candidate => candidate.id === c.id);
                       const ans = r.answers[originalIndex];
                       return (
@@ -926,7 +967,7 @@ export default function PollView() {
 
                 {poll.responses.length === 0 && (
                   <tr>
-                    <td colSpan={(poll.isClosed ? 1 : poll.candidates.length) + 1} className="p-12 text-center text-muted-foreground/60 font-medium">
+                    <td colSpan={(poll.confirmedCandidateId == null ? poll.candidates.length : 1) + 1} className="p-12 text-center text-muted-foreground/60 font-medium">
                       まだ回答がありません
                     </td>
                   </tr>
@@ -934,6 +975,27 @@ export default function PollView() {
               </tbody>
             </table>
           </div>
+
+          {/* CSV Download Button */}
+          {poll.canManage && poll.isClosed && (
+            <div className="mt-4 flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="default"
+                onClick={handleDownloadCSV}
+                disabled={isDownloadingCSV}
+                className="gap-2"
+              >
+                {isDownloadingCSV ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                回答をCSVでダウンロード
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Input Form Section */}

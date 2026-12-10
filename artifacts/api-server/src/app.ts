@@ -7,6 +7,7 @@ import { publishableKeyFromHost } from "@clerk/shared/keys";
 import router from "./routes";
 import pollBannersRouter from "./routes/poll-banners";
 import pollPasscodeRouter from "./routes/poll-passcode";
+import pollResponsesCsvRouter from "./routes/poll-responses-csv";
 import { logger } from "./lib/logger";
 import {
   CLERK_PROXY_PATH,
@@ -74,5 +75,6 @@ app.use(
 app.use("/api", router);
 app.use("/api", pollBannersRouter);
 app.use("/api", pollPasscodeRouter);
+app.use("/api", pollResponsesCsvRouter);
 
 export default app;
