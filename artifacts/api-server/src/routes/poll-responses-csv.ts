@@ -7,9 +7,16 @@ import {
   pollCandidatesTable,
   pollResponsesTable,
 } from "@workspace/db";
-import { getRequestUserId } from "../middlewares/getRequestUserId";
 
 const router: IRouter = Router();
+
+function getRequestUserId(req: Parameters<typeof getAuth>[0]) {
+  if (process.env.NODE_ENV === "test") {
+    return req.header("X-Test-User-Id") ?? null;
+  }
+  const { userId } = getAuth(req);
+  return userId;
+}
 
 const BOM = "\uFEFF";
 
@@ -41,24 +48,26 @@ function formatDateTimeJST(date: Date): string {
   return `${year}/${month}/${day} ${hours}:${minutes}`;
 }
 
-function answerToSymbol(answer: "yes" | "maybe" | "no" | undefined): string {
+function answerToSymbol(answer: "yes" | "maybe" | "no" | undefined | null): string {
   if (answer === "yes") return "○";
   if (answer === "maybe") return "△";
   if (answer === "no") return "×";
   return "―";
 }
 
-router.get("/polls/:shareId/responses.csv", async (req, res) => {
+router.get("/polls/:shareId/responses.csv", async (req, res): Promise<void> => {
   const { shareId } = req.params;
   
   if (!shareId || typeof shareId !== "string" || shareId.length === 0) {
-    return res.status(400).json({ error: "shareIdが正しくありません。" });
+    res.status(400).json({ error: "shareIdが正しくありません。" });
+    return;
   }
   
   const userId = getRequestUserId(req);
   
   if (!userId) {
-    return res.status(401).json({ error: "CSVのダウンロードには主催者ログインが必要です。" });
+    res.status(401).json({ error: "CSVのダウンロードには主催者ログインが必要です。" });
+    return;
   }
   
   const [poll] = await db
@@ -68,11 +77,13 @@ router.get("/polls/:shareId/responses.csv", async (req, res) => {
     .for("update");
   
   if (!poll) {
-    return res.status(404).json({ error: "イベントが見つかりません。" });
+    res.status(404).json({ error: "イベントが見つかりません。" });
+    return;
   }
   
   if (poll.ownerUserId !== userId) {
-    return res.status(403).json({ error: "この出欠表の回答をダウンロードする権限がありません。" });
+    res.status(403).json({ error: "この出欠表の回答をダウンロードする権限がありません。" });
+    return;
   }
   
   const isClosed =
@@ -80,7 +91,8 @@ router.get("/polls/:shareId/responses.csv", async (req, res) => {
     (poll.deadline !== null && poll.deadline.getTime() <= Date.now());
   
   if (!isClosed) {
-    return res.status(409).json({ error: "締め切ったあとにダウンロードできます。" });
+    res.status(409).json({ error: "締め切ったあとにダウンロードできます。" });
+    return;
   }
   
   const candidates = await db
