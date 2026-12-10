@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useParams } from "wouter";
+import { useLocation, useParams, useSearch } from "wouter";
 import { useUser } from "@clerk/react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Loader2, Copy, Check, Users, Calendar, Download, ArrowRight, LockKeyhole, Pencil } from "lucide-react";
+import { Loader2, Copy, Check, Users, Calendar, Download, ArrowRight, LockKeyhole, Pencil, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/events";
@@ -58,11 +58,12 @@ const AnswerSymbol = ({ answer }: { answer: string }) => {
 };
 
 export default function PollView() {
-  const [location, setLocation] = useLocation();
+  const [, setLocation] = useLocation();
   const params = useParams<{ shareId: string }>();
   const { user, isLoaded: isUserLoaded } = useUser();
   const queryClient = useQueryClient();
-  const searchParams = new URLSearchParams(location.split("?")[1] ?? "");
+  // wouter v3 keeps the query string out of useLocation(); it has to be read with useSearch().
+  const searchParams = new URLSearchParams(useSearch());
   const isNewlyCreated = searchParams.get("created") === "true";
   const adminKey = searchParams.get("admin") ?? "";
   
@@ -73,8 +74,13 @@ export default function PollView() {
       queryKey: [...getGetPollQueryKey(shareId), user?.id ?? "anonymous"],
     },
   });
-  const isAdmin = poll?.canManage === true;
+  // Owned polls: only the logged-in owner (canManage) is an organizer.
+  // Legacy polls without an owner account are still managed through the ?admin= URL.
+  const isAdmin =
+    poll?.canManage === true || (adminKey.length > 0 && poll?.hasOwner === false);
   const [passcode, setPasscode] = useState("");
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [showNewPasscode, setShowNewPasscode] = useState(false);
   const [passcodeError, setPasscodeError] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const [showPasscodeSettings, setShowPasscodeSettings] = useState(false);
@@ -482,10 +488,10 @@ export default function PollView() {
   }
 
   if (error) {
-    const errorData = error as any;
-    if (errorData?.response?.status === 401) {
-      const errorBody = errorData?.response?.data;
-      if (errorBody?.code === "PASSCODE_REQUIRED") {
+    // The api-client throws an ApiError: HTTP status in `status`, parsed JSON body in `data`.
+    const apiError = error as { status?: number; data?: { code?: string } | null };
+    if (apiError.status === 401) {
+      if (apiError.data?.code === "PASSCODE_REQUIRED") {
         return (
           <Layout>
             <div className="max-w-md mx-auto py-20">
@@ -499,15 +505,28 @@ export default function PollView() {
                 <form onSubmit={handlePasscodeVerify} className="space-y-4">
                   <div>
                     <Label htmlFor="passcode">合言葉</Label>
-                    <Input
-                      id="passcode"
-                      type="text"
-                      value={passcode}
-                      onChange={(e) => setPasscode(e.target.value)}
-                      placeholder="合言葉を入力"
-                      disabled={isVerifying}
-                      autoFocus
-                    />
+                    <div className="flex gap-2">
+                      <Input
+                        id="passcode"
+                        type={showPasscode ? "text" : "password"}
+                        autoComplete="off"
+                        value={passcode}
+                        onChange={(e) => setPasscode(e.target.value)}
+                        placeholder="合言葉を入力"
+                        disabled={isVerifying}
+                        autoFocus
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="shrink-0"
+                        onClick={() => setShowPasscode((v) => !v)}
+                        aria-label={showPasscode ? "合言葉を隠す" : "合言葉を表示する"}
+                      >
+                        {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </Button>
+                    </div>
                   </div>
                   {passcodeError && (
                     <p className="text-sm text-destructive">{passcodeError}</p>
@@ -613,33 +632,47 @@ export default function PollView() {
               </Button>
             </div>
           )}
+          {poll.canManage && (
           <div className="mt-5 pt-5 border-t border-primary/15">
             <p className="text-sm font-medium text-foreground mb-2 flex items-center gap-2">
               <LockKeyhole className="h-4 w-4 text-primary" />
               合言葉の設定
             </p>
             <p className="text-xs text-muted-foreground mb-3">
-              {(poll as any).hasPasscode ? "この出欠表は合言葉で保護されています。" : "合言葉を設定すると、知っている人だけが見られるようになります。"}
+              {poll.hasPasscode ? "この出欠表は合言葉で保護されています。" : "合言葉を設定すると、知っている人だけが見られるようになります。"}
             </p>
             {showPasscodeSettings ? (
               <div className="space-y-3">
                 <div>
                   <Label htmlFor="new-passcode">新しい合言葉（4〜32文字）</Label>
-                  <Input
-                    id="new-passcode"
-                    type="text"
-                    value={newPasscode}
-                    onChange={(e) => setNewPasscode(e.target.value)}
-                    placeholder="合言葉を入力"
-                    maxLength={32}
-                  />
+                  <div className="flex gap-2">
+                    <Input
+                      id="new-passcode"
+                      type={showNewPasscode ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={newPasscode}
+                      onChange={(e) => setNewPasscode(e.target.value)}
+                      placeholder="合言葉を入力"
+                      maxLength={32}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="shrink-0"
+                      onClick={() => setShowNewPasscode((v) => !v)}
+                      aria-label={showNewPasscode ? "合言葉を隠す" : "合言葉を表示する"}
+                    >
+                      {showNewPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </div>
                 </div>
                 {passcodeSettingError && (
                   <p className="text-sm text-destructive">{passcodeSettingError}</p>
                 )}
                 <div className="flex gap-2">
                   <Button onClick={handlePasscodeSet} size="sm" disabled={!newPasscode.trim() || newPasscode.trim().length < 4}>
-                    {(poll as any).hasPasscode ? "変更する" : "設定する"}
+                    {poll.hasPasscode ? "変更する" : "設定する"}
                   </Button>
                   <Button onClick={() => { setShowPasscodeSettings(false); setNewPasscode(""); setPasscodeSettingError(""); }} variant="outline" size="sm">
                     キャンセル
@@ -649,9 +682,9 @@ export default function PollView() {
             ) : (
               <div className="flex gap-2">
                 <Button onClick={() => setShowPasscodeSettings(true)} variant="outline" size="sm">
-                  {(poll as any).hasPasscode ? "合言葉を変更" : "合言葉を付ける"}
+                  {poll.hasPasscode ? "合言葉を変更" : "合言葉を付ける"}
                 </Button>
-                {(poll as any).hasPasscode && (
+                {poll.hasPasscode && (
                   <Button onClick={handlePasscodeRemove} variant="outline" size="sm">
                     合言葉を外す
                   </Button>
@@ -659,6 +692,7 @@ export default function PollView() {
               </div>
             )}
           </div>
+          )}
           {adminKey && (
           <div className="mt-5 pt-5 border-t border-primary/15">
             <p className="text-sm font-medium text-foreground mb-2 flex items-center gap-2">
