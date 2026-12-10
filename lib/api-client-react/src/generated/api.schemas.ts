@@ -151,6 +151,10 @@ export interface Poll {
   /** @nullable */
   confirmedCandidateId: number | null;
   canManage: boolean;
+  /** True when the organizer has set a passcode on this poll */
+  hasPasscode: boolean;
+  /** False for legacy polls that have no owner account (managed only through the admin URL) */
+  hasOwner: boolean;
   /**
      * Banner image last update timestamp (null if no banner set)
      * @nullable
