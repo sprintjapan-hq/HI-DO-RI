@@ -98,7 +98,7 @@ export default function Privacy() {
 
         <section className="space-y-4">
           <h2 className="font-serif text-2xl font-bold text-foreground">4. 出欠表の公開範囲と第三者提供</h2>
-          <p>出欠表の内容と回答（お名前・出欠・コメント）は、その出欠表の URL を知っている人が閲覧できます（合言葉が設定されている場合を除く）。URL を共有する範囲にご注意ください。</p>
+          <p>出欠表の内容と回答（お名前・出欠・コメント）は、その出欠表の URL を知っている人が閲覧できます。合言葉が設定されている場合は、URL と合言葉の両方を知っている人が閲覧できます。URL を共有する範囲にご注意ください。</p>
           <p>当社は、法令に基づく場合を除き、本人の同意なく個人情報を第三者に提供しません。</p>
         </section>
 
@@ -189,7 +189,7 @@ export default function Privacy() {
 
         <footer className="space-y-1 border-t border-border/60 pt-8">
           <p>制定日：2026年9月10日</p>
-          <p>最終更新日：2026年12月10日</p>
+          <p>最終更新日：2026年XX月XX日</p>
           <p>スプリントジャパン株式会社</p>
         </footer>
       </article>
