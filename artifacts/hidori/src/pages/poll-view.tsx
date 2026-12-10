@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useParams, useSearch } from "wouter";
+import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useUser } from "@clerk/react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -1149,6 +1149,16 @@ export default function PollView() {
                 </Button>
               )}
             </div>
+            <p className="text-xs leading-relaxed text-muted-foreground/80" data-testid="text-feedback-note">
+              操作や機能で気になることがあれば、
+              <Link
+                href="/feature-request"
+                className="underline underline-offset-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                追加機能リクエスト
+              </Link>
+              からお知らせください。
+            </p>
           </form>
         </div>
         )}
