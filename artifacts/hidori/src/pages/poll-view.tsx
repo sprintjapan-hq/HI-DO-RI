@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useParams } from "wouter";
+import { useLocation, useParams, useSearch } from "wouter";
 import { useUser } from "@clerk/react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Loader2, Copy, Check, Users, Calendar, Download, ArrowRight, LockKeyhole, Pencil } from "lucide-react";
+import { Loader2, Copy, Check, Users, Calendar, Download, ArrowRight, LockKeyhole, Pencil, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/events";
@@ -58,11 +58,12 @@ const AnswerSymbol = ({ answer }: { answer: string }) => {
 };
 
 export default function PollView() {
-  const [location, setLocation] = useLocation();
+  const [, setLocation] = useLocation();
   const params = useParams<{ shareId: string }>();
   const { user, isLoaded: isUserLoaded } = useUser();
   const queryClient = useQueryClient();
-  const searchParams = new URLSearchParams(location.split("?")[1] ?? "");
+  // wouter v3 keeps the query string out of useLocation(); it has to be read with useSearch().
+  const searchParams = new URLSearchParams(useSearch());
   const isNewlyCreated = searchParams.get("created") === "true";
   const adminKey = searchParams.get("admin") ?? "";
   
@@ -73,7 +74,18 @@ export default function PollView() {
       queryKey: [...getGetPollQueryKey(shareId), user?.id ?? "anonymous"],
     },
   });
-  const isAdmin = adminKey.length > 0 || poll?.canManage === true;
+  // Owned polls: only the logged-in owner (canManage) is an organizer.
+  // Legacy polls without an owner account are still managed through the ?admin= URL.
+  const isAdmin =
+    poll?.canManage === true || (adminKey.length > 0 && poll?.hasOwner === false);
+  const [passcode, setPasscode] = useState("");
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [showNewPasscode, setShowNewPasscode] = useState(false);
+  const [passcodeError, setPasscodeError] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [showPasscodeSettings, setShowPasscodeSettings] = useState(false);
+  const [newPasscode, setNewPasscode] = useState("");
+  const [passcodeSettingError, setPasscodeSettingError] = useState("");
   const deadlinePassed = !!poll?.deadline && new Date(poll.deadline).getTime() <= Date.now();
   const createResponse = useCreatePollResponse();
   const confirmPoll = useConfirmPoll({
@@ -95,6 +107,7 @@ export default function PollView() {
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [showBannerEdit, setShowBannerEdit] = useState(false);
   const [isBannerUploading, setIsBannerUploading] = useState(false);
+  const [isDownloadingCSV, setIsDownloadingCSV] = useState(false);
 
   const { register, handleSubmit, control, formState, reset } = useForm<ResponseFormValues>({
     resolver: zodResolver(responseSchema),
@@ -154,6 +167,125 @@ export default function PollView() {
       toast.error(message);
     } finally {
       setIsBannerUploading(false);
+    }
+  };
+
+  const handlePasscodeVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasscodeError("");
+    setIsVerifying(true);
+
+    try {
+      const response = await fetch(`/api/polls/${shareId}/passcode/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode }),
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        setPasscodeError(error.error || "合言葉の確認に失敗しました");
+        return;
+      }
+
+      queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
+      setPasscode("");
+    } catch (error) {
+      setPasscodeError("合言葉の確認に失敗しました");
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const handlePasscodeSet = async () => {
+    if (!poll || !newPasscode.trim()) return;
+    setPasscodeSettingError("");
+
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/passcode`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode: newPasscode }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        setPasscodeSettingError(error.error || "設定に失敗しました");
+        return;
+      }
+
+      toast.success("合言葉を設定しました");
+      setShowPasscodeSettings(false);
+      setNewPasscode("");
+      queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
+    } catch (error) {
+      setPasscodeSettingError("設定に失敗しました");
+    }
+  };
+
+  const handlePasscodeRemove = async () => {
+    if (!poll) return;
+    if (!confirm("合言葉を外すと、リンクを知っている人は誰でも見られるようになります。本当に外しますか？")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/passcode`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        toast.error(error.error || "削除に失敗しました");
+        return;
+      }
+
+      toast.success("合言葉を削除しました");
+      setShowPasscodeSettings(false);
+      queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
+    } catch (error) {
+      toast.error("削除に失敗しました");
+    }
+  };
+
+  const handleDownloadCSV = async () => {
+    if (!poll) return;
+    setIsDownloadingCSV(true);
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/responses.csv`, {
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "ダウンロードに失敗しました");
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+
+      const contentDisposition = response.headers.get("content-disposition");
+      let filename = `hidori-responses-${poll.shareId}.csv`;
+      if (contentDisposition) {
+        const match = contentDisposition.match(/filename="(.+)"/);
+        if (match) filename = match[1];
+      }
+
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      toast.success("CSVをダウンロードしました");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "ダウンロードに失敗しました";
+      toast.error(message);
+    } finally {
+      setIsDownloadingCSV(false);
     }
   };
 
@@ -355,7 +487,79 @@ export default function PollView() {
     );
   }
 
-  if (error || !poll) {
+  if (error) {
+    // The api-client throws an ApiError: HTTP status in `status`, parsed JSON body in `data`.
+    const apiError = error as { status?: number; data?: { code?: string } | null };
+    if (apiError.status === 401) {
+      if (apiError.data?.code === "PASSCODE_REQUIRED") {
+        return (
+          <Layout>
+            <div className="max-w-md mx-auto py-20">
+              <div className="bg-primary/5 border border-primary/20 rounded-lg p-8">
+                <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 mb-4">
+                  <LockKeyhole className="h-8 w-8 text-primary" />
+                </div>
+                <h1 className="text-xl font-bold mb-2">この出欠表は合言葉で保護されています</h1>
+                <p className="text-muted-foreground mb-6">主催者から伝えられた合言葉を入力してください。</p>
+                
+                <form onSubmit={handlePasscodeVerify} className="space-y-4">
+                  <div>
+                    <Label htmlFor="passcode">合言葉</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="passcode"
+                        type={showPasscode ? "text" : "password"}
+                        autoComplete="off"
+                        value={passcode}
+                        onChange={(e) => setPasscode(e.target.value)}
+                        placeholder="合言葉を入力"
+                        disabled={isVerifying}
+                        autoFocus
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="shrink-0"
+                        onClick={() => setShowPasscode((v) => !v)}
+                        aria-label={showPasscode ? "合言葉を隠す" : "合言葉を表示する"}
+                      >
+                        {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                  </div>
+                  {passcodeError && (
+                    <p className="text-sm text-destructive">{passcodeError}</p>
+                  )}
+                  <Button type="submit" className="w-full" disabled={isVerifying || !passcode.trim()}>
+                    {isVerifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    開く
+                  </Button>
+                </form>
+              </div>
+            </div>
+          </Layout>
+        );
+      }
+    }
+    
+    return (
+      <Layout>
+        <div className="text-center py-20">
+          <div className="bg-destructive/10 text-destructive inline-flex h-16 w-16 items-center justify-center rounded-full mb-4">
+            <span className="text-2xl font-bold">!</span>
+          </div>
+          <h1 className="text-xl font-bold mb-2">出欠表が見つかりません</h1>
+          <p className="text-muted-foreground">URLが間違っているか、削除された可能性があります。</p>
+          <Button variant="outline" className="mt-8" onClick={() => window.location.href = '/'}>
+            トップページへ
+          </Button>
+        </div>
+      </Layout>
+    );
+  }
+  
+  if (!poll) {
     return (
       <Layout>
         <div className="text-center py-20">
@@ -427,6 +631,67 @@ export default function PollView() {
                 {copiedUrl === "invitation" ? "コピーしました" : "案内文と候補日をコピー"}
               </Button>
             </div>
+          )}
+          {poll.canManage && (
+          <div className="mt-5 pt-5 border-t border-primary/15">
+            <p className="text-sm font-medium text-foreground mb-2 flex items-center gap-2">
+              <LockKeyhole className="h-4 w-4 text-primary" />
+              合言葉の設定
+            </p>
+            <p className="text-xs text-muted-foreground mb-3">
+              {poll.hasPasscode ? "この出欠表は合言葉で保護されています。" : "合言葉を設定すると、知っている人だけが見られるようになります。"}
+            </p>
+            {showPasscodeSettings ? (
+              <div className="space-y-3">
+                <div>
+                  <Label htmlFor="new-passcode">新しい合言葉（4〜32文字）</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="new-passcode"
+                      type={showNewPasscode ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={newPasscode}
+                      onChange={(e) => setNewPasscode(e.target.value)}
+                      placeholder="合言葉を入力"
+                      maxLength={32}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="shrink-0"
+                      onClick={() => setShowNewPasscode((v) => !v)}
+                      aria-label={showNewPasscode ? "合言葉を隠す" : "合言葉を表示する"}
+                    >
+                      {showNewPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                </div>
+                {passcodeSettingError && (
+                  <p className="text-sm text-destructive">{passcodeSettingError}</p>
+                )}
+                <div className="flex gap-2">
+                  <Button onClick={handlePasscodeSet} size="sm" disabled={!newPasscode.trim() || newPasscode.trim().length < 4}>
+                    {poll.hasPasscode ? "変更する" : "設定する"}
+                  </Button>
+                  <Button onClick={() => { setShowPasscodeSettings(false); setNewPasscode(""); setPasscodeSettingError(""); }} variant="outline" size="sm">
+                    キャンセル
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Button onClick={() => setShowPasscodeSettings(true)} variant="outline" size="sm">
+                  {poll.hasPasscode ? "合言葉を変更" : "合言葉を付ける"}
+                </Button>
+                {poll.hasPasscode && (
+                  <Button onClick={handlePasscodeRemove} variant="outline" size="sm">
+                    合言葉を外す
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
           )}
           {adminKey && (
           <div className="mt-5 pt-5 border-t border-primary/15">
@@ -654,7 +919,7 @@ export default function PollView() {
                       参加者
                     </div>
                   </th>
-                  {poll.candidates.filter(c => !poll.isClosed || c.id === poll.confirmedCandidateId).map(c => {
+                  {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map(c => {
                     const isConfirmed = poll.confirmedCandidateId === c.id;
                     return (
                     <th key={c.id} className="p-4 font-medium text-center min-w-[100px] border-l border-border/40">
@@ -680,7 +945,7 @@ export default function PollView() {
                       {poll.responses.length}人 回答済
                     </span>
                   </td>
-                  {poll.candidates.filter(c => !poll.isClosed || c.id === poll.confirmedCandidateId).map(c => (
+                  {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map(c => (
                     <td key={c.id} className="p-4 text-center border-l border-border/40">
                       <div className="flex flex-col items-center gap-1">
                         <span className={cn(
@@ -722,7 +987,7 @@ export default function PollView() {
                         )}
                       </div>
                     </td>
-                    {poll.candidates.filter(c => !poll.isClosed || c.id === poll.confirmedCandidateId).map((c, displayIndex) => {
+                    {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map((c, displayIndex) => {
                       const originalIndex = poll.candidates.findIndex(candidate => candidate.id === c.id);
                       const ans = r.answers[originalIndex];
                       return (
@@ -736,7 +1001,7 @@ export default function PollView() {
 
                 {poll.responses.length === 0 && (
                   <tr>
-                    <td colSpan={(poll.isClosed ? 1 : poll.candidates.length) + 1} className="p-12 text-center text-muted-foreground/60 font-medium">
+                    <td colSpan={(poll.confirmedCandidateId == null ? poll.candidates.length : 1) + 1} className="p-12 text-center text-muted-foreground/60 font-medium">
                       まだ回答がありません
                     </td>
                   </tr>
@@ -744,6 +1009,27 @@ export default function PollView() {
               </tbody>
             </table>
           </div>
+
+          {/* CSV Download Button */}
+          {poll.canManage && poll.isClosed && (
+            <div className="mt-4 flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="default"
+                onClick={handleDownloadCSV}
+                disabled={isDownloadingCSV}
+                className="gap-2"
+              >
+                {isDownloadingCSV ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                回答をCSVでダウンロード
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Input Form Section */}

@@ -13,6 +13,7 @@ import {
   DeletePollBannerParams,
   type PollBannerResult as PollBannerResultType,
 } from "@workspace/api-zod";
+import { requirePollAccess } from "../lib/poll-passcode";
 
 const router: IRouter = Router();
 
@@ -89,21 +90,20 @@ router.get("/polls/:shareId/banner", async (req, res): Promise<void> => {
     return;
   }
 
-  const [poll] = await db
-    .select({ id: pollsTable.id })
-    .from(pollsTable)
-    .where(eq(pollsTable.shareId, params.data.shareId))
-    .limit(1);
-
-  if (!poll) {
-    res.status(404).json({ error: "出欠表が見つかりません。" });
+  const accessCheck = await requirePollAccess(
+    params.data.shareId,
+    getRequestUserId(req),
+    req,
+    res
+  );
+  if (!accessCheck.allowed) {
     return;
   }
 
   const [banner] = await db
     .select()
     .from(pollBannersTable)
-    .where(eq(pollBannersTable.pollId, poll.id))
+    .where(eq(pollBannersTable.pollId, accessCheck.poll.id))
     .limit(1);
 
   if (!banner) {
@@ -112,7 +112,14 @@ router.get("/polls/:shareId/banner", async (req, res): Promise<void> => {
   }
 
   res.setHeader("Content-Type", banner.contentType);
-  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  
+  if (accessCheck.poll.passcodeHash) {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Robots-Tag", "noindex");
+  } else {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  }
+  
   res.setHeader("ETag", `"${banner.updatedAt.getTime()}"`);
   res.send(banner.data);
 });

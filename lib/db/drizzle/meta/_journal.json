@@ -85,6 +85,13 @@
       "when": 1796818170177,
       "tag": "0011_add_poll_banners",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796818200000,
+      "tag": "0012_add_poll_passcode",
+      "breakpoints": true
     }
   ]
 }

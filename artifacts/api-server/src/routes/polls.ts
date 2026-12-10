@@ -10,6 +10,7 @@ import {
   pollsTable,
   pollBannersTable,
 } from "@workspace/db";
+import { applyProtectedPollHeaders, requirePollAccess } from "../lib/poll-passcode";
 import {
   createTentativePollEvents,
   resolveCandidateTimeRange,
@@ -98,6 +99,8 @@ async function buildPoll(shareId: string, viewerUserId?: string | null) {
       (poll.deadline !== null && poll.deadline.getTime() <= Date.now()),
     confirmedCandidateId: poll.confirmedCandidateId,
     canManage: !!viewerUserId && poll.ownerUserId === viewerUserId,
+    hasPasscode: !!poll.passcodeHash,
+    hasOwner: poll.ownerUserId !== null,
     createdAt: poll.createdAt,
     bannerUpdatedAt: banners[0]?.updatedAt ?? null,
     candidates: candidates.map((candidate, index) => ({
@@ -272,10 +275,24 @@ router.get("/polls/:shareId", async (req, res): Promise<void> => {
     return;
   }
 
+  const accessCheck = await requirePollAccess(
+    params.data.shareId,
+    getRequestUserId(req),
+    req,
+    res
+  );
+  if (!accessCheck.allowed) {
+    return;
+  }
+
   const poll = await buildPoll(params.data.shareId, getRequestUserId(req));
   if (!poll) {
     res.status(404).json({ error: "イベントが見つかりません。" });
     return;
+  }
+
+  if (accessCheck.poll.passcodeHash) {
+    applyProtectedPollHeaders(res);
   }
 
   res.json(GetPollResponse.parse(poll));
@@ -521,6 +538,19 @@ router.post("/polls/:shareId/confirmation", async (req, res): Promise<void> => {
     return;
   }
 
+  // A passcode-protected poll must not hand out its contents (the confirmation response
+  // contains the title, note and every respondent) to someone who only holds the admin key.
+  // Logged-in owners are exempt inside requirePollAccess; the admin key alone is not.
+  const accessCheck = await requirePollAccess(
+    params.data.shareId,
+    viewerUserId,
+    req,
+    res
+  );
+  if (!accessCheck.allowed) {
+    return;
+  }
+
   type ConfirmationResult =
     | { status: 200; pollId: number; ownerUserId: string | null }
     | { status: 403 | 404 | 409; error: string };
@@ -597,6 +627,9 @@ router.post("/polls/:shareId/confirmation", async (req, res): Promise<void> => {
     });
     return;
   }
+  if (accessCheck.poll.passcodeHash) {
+    applyProtectedPollHeaders(res);
+  }
   res.status(200).json(ConfirmPollResponse.parse(confirmed));
 });
 
@@ -605,6 +638,16 @@ router.post("/polls/:shareId/responses", async (req, res): Promise<void> => {
   const body = CreatePollResponseBody.safeParse(req.body);
   if (!params.success || !body.success) {
     res.status(400).json({ error: "回答内容を確認してください。" });
+    return;
+  }
+
+  const accessCheck = await requirePollAccess(
+    params.data.shareId,
+    getRequestUserId(req),
+    req,
+    res
+  );
+  if (!accessCheck.allowed) {
     return;
   }
 
