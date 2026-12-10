@@ -61,3 +61,7 @@ test("ホストのない https:// や HTML らしい文字はそのまま文字"
   const text = "<b>太字</b> https://example.com/<x>";
   assert.equal(joined(text), text);
 });
+
+test("URLの後ろに絵文字が続いてもリンクに含めない", () => {
+  assert.deepEqual(links("https://example.com/a🎉次"), ["https://example.com/a"]);
+});

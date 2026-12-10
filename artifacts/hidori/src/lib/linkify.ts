@@ -6,11 +6,14 @@ export type LinkifySegment =
 // javascript: などはここに一致しないので、リンクにならない。
 const URL_START = /https?:\/\//gi;
 
-// URL の途中に来ない文字：空白（全角空白を含む）、制御文字、<>"'`、
-// 日本語などの全角文字（ひらがな・カタカナ・漢字・全角記号）。
-// これで「１丁目４０−１６https://…」のように直前に全角文字が続いていても、https:// から正しく始まる。
-const URL_STOP =
-  /[\s\u0000-\u001f\u007f<>"'`\u00a0\u2000-\u206f\u2190-\u2bff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]/;
+// URL の途中に来ない文字：ASCII 以外の文字（全角の住所・日本語・絵文字など）と、
+// 空白・制御文字・<>"'`
+// これで「１丁目４０−１６https://…」のように直前に全角文字が空白なしで続いていても、https:// から正しく始まる。
+function isUrlStopChar(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  if (code <= 0x20 || code >= 0x7f) return true;
+  return '<>"\'`'.includes(ch);
+}
 
 // URL の最後に付いていたらリンクに含めない記号（句読点・閉じかっこなど）。
 const TRAILING_PUNCT = new Set([
@@ -65,7 +68,7 @@ export function splitLinks(text: string): LinkifySegment[] {
   while ((match = URL_START.exec(text)) !== null) {
     const start = match.index;
     let end = start + match[0].length;
-    while (end < text.length && !URL_STOP.test(text[end])) end++;
+    while (end < text.length && !isUrlStopChar(text[end])) end++;
     const url = trimTrailingPunctuation(text.slice(start, end));
     // 次の検索は、この候補の終わりから続ける（URL の中の https:// を二重に拾わない）
     URL_START.lastIndex = Math.max(end, start + match[0].length);
