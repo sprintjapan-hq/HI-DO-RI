@@ -63,7 +63,7 @@ describe("Poll Responses CSV Download", () => {
     });
 
     // Confirm to close
-    await fetch(`${BASE_URL}/api/polls/${closedPollShareId}/confirm`, {
+    await fetch(`${BASE_URL}/api/polls/${closedPollShareId}/confirmation`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -74,8 +74,9 @@ describe("Poll Responses CSV Download", () => {
       }),
     });
 
-    // Create poll closed by deadline (not confirmed)
-    const deadlineInPast = new Date(Date.now() - 1000).toISOString();
+    // Create poll closed by deadline (not confirmed).
+    // Create it without a deadline so responses can be added, then move the
+    // deadline into the past via the DB (same approach as other tests).
     const unconfirmedRes = await fetch(`${BASE_URL}/api/polls`, {
       method: "POST",
       headers: {
@@ -86,7 +87,6 @@ describe("Poll Responses CSV Download", () => {
         title: "Deadline Closed Poll for CSV",
         note: "",
         candidates: ["2026/12/20 10:00", "2026/12/21 14:00"],
-        deadline: deadlineInPast,
       }),
     });
     const unconfirmedPoll = await unconfirmedRes.json();
@@ -103,6 +103,18 @@ describe("Poll Responses CSV Download", () => {
         comment: "コメントです",
       }),
     });
+
+    // Close the unconfirmed poll by moving its deadline into the past
+    execFileSync(
+      "psql",
+      [
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-c",
+        `UPDATE polls SET deadline = now() - interval '1 hour' WHERE share_id = '${closedUnconfirmedPollShareId.replaceAll("'", "''")}'`,
+      ],
+      { stdio: "ignore" },
+    );
 
     // Create multi-candidate confirmed poll
     const multiRes = await fetch(`${BASE_URL}/api/polls`, {
@@ -143,7 +155,7 @@ describe("Poll Responses CSV Download", () => {
     });
 
     // Confirm to close
-    await fetch(`${BASE_URL}/api/polls/${multiCandidatePollShareId}/confirm`, {
+    await fetch(`${BASE_URL}/api/polls/${multiCandidatePollShareId}/confirmation`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -214,8 +226,13 @@ describe("Poll Responses CSV Download", () => {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.headers.get("content-type"), "text/csv; charset=utf-8");
 
-    const text = await res.text();
-    assert.ok(text.startsWith("\uFEFF"), "Should start with BOM");
+    // res.text() strips a leading BOM (UTF-8 decode), so check the raw bytes
+    const bytes = Buffer.from(await res.arrayBuffer());
+    assert.ok(
+      bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf,
+      "Should start with BOM",
+    );
+    const text = bytes.toString("utf8");
 
     const lines = text.slice(1).split("\r\n");
     assert.strictEqual(lines[0], "名前,参加可否,コメント,回答日時");

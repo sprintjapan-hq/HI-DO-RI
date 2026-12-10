@@ -695,7 +695,7 @@ export default function PollView() {
                       参加者
                     </div>
                   </th>
-                  {poll.candidates.filter(c => !poll.confirmedCandidateId || c.id === poll.confirmedCandidateId).map(c => {
+                  {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map(c => {
                     const isConfirmed = poll.confirmedCandidateId === c.id;
                     return (
                     <th key={c.id} className="p-4 font-medium text-center min-w-[100px] border-l border-border/40">
@@ -721,7 +721,7 @@ export default function PollView() {
                       {poll.responses.length}人 回答済
                     </span>
                   </td>
-                  {poll.candidates.filter(c => !poll.confirmedCandidateId || c.id === poll.confirmedCandidateId).map(c => (
+                  {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map(c => (
                     <td key={c.id} className="p-4 text-center border-l border-border/40">
                       <div className="flex flex-col items-center gap-1">
                         <span className={cn(
@@ -763,7 +763,7 @@ export default function PollView() {
                         )}
                       </div>
                     </td>
-                    {poll.candidates.filter(c => !poll.confirmedCandidateId || c.id === poll.confirmedCandidateId).map((c, displayIndex) => {
+                    {poll.candidates.filter(c => poll.confirmedCandidateId == null || c.id === poll.confirmedCandidateId).map((c, displayIndex) => {
                       const originalIndex = poll.candidates.findIndex(candidate => candidate.id === c.id);
                       const ans = r.answers[originalIndex];
                       return (
@@ -777,7 +777,7 @@ export default function PollView() {
 
                 {poll.responses.length === 0 && (
                   <tr>
-                    <td colSpan={(poll.isClosed ? 1 : poll.candidates.length) + 1} className="p-12 text-center text-muted-foreground/60 font-medium">
+                    <td colSpan={(poll.confirmedCandidateId == null ? poll.candidates.length : 1) + 1} className="p-12 text-center text-muted-foreground/60 font-medium">
                       まだ回答がありません
                     </td>
                   </tr>
