@@ -12,8 +12,8 @@ import {
 const releases: ReleaseCard[] = [
   {
     version: "v1.3",
-    date: "2026年XX月XX日",
-    time: "XX:XX",
+    date: "2026年12月10日",
+    time: "13:50",
     title: "出欠表の一番上に、イベントのバナー画像を表示できるようにした",
     features: [
       "作成・編集画面からバナー画像を1枚設定できる（作成時はプレビューで確認できる）",
