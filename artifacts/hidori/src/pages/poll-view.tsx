@@ -29,6 +29,7 @@ import { needsGoogleCalendarReconnect } from "@/lib/google-calendar-error";
 import { CalendarConnection } from "@/components/calendar-connection";
 import { BannerImage } from "@/components/banner-image";
 import { BannerUpload } from "@/components/banner-upload";
+import { Linkify } from "@/components/linkify";
 
 const responseSchema = z.object({
   name: z.string().min(1, "お名前を入力してください").max(80, "80文字以内で入力してください"),
@@ -774,7 +775,7 @@ export default function PollView() {
           </h1>
           {poll.note && (
             <div className="p-4 bg-muted/30 rounded-md border border-border/40 text-sm whitespace-pre-wrap leading-relaxed text-foreground/80">
-              {poll.note}
+              <Linkify text={poll.note} />
             </div>
           )}
           {poll.deadline && !poll.isClosed && (

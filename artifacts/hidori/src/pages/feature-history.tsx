@@ -11,6 +11,17 @@ import {
 
 const releases: ReleaseCard[] = [
   {
+    version: "v1.4.1",
+    date: "2026年XX月XX日",
+    time: "XX:XX",
+    title: "詳細文のURLを自動でリンクにし、別タブで開く",
+    features: [
+      "共有ページの詳細文に書いたURL（http:// または https://）を、自動でクリックできるリンクにする",
+      "リンクを押すと別のタブで開く",
+      "住所のすぐ後ろに空白なしでURLが続いていても、URLの部分だけをリンクにする",
+    ],
+  },
+  {
     version: "v1.4",
     date: "2026年12月10日",
     time: "17:20",
