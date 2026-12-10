@@ -1055,6 +1055,12 @@ export default function PollView() {
                 className="text-base py-5 max-w-sm bg-background/50 focus:bg-background"
                 {...register("name")} 
                 readOnly={!!editingResponse}
+                enterKeyHint="next"
+                // Enterで送信しない。SafariはIMEの変換確定のEnterでも keydown が isComposing=false で
+                // 届き、○△×が初期値のまま回答が送信されて名前欄が空になるため。送信は「回答する」ボタンのみ。
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.preventDefault();
+                }}
                 data-testid="input-response-name"
               />
               {editingResponse && <p className="text-xs text-muted-foreground">元の回答を更新するため、名前は固定されています。</p>}
