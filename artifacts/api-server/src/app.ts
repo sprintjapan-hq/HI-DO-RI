@@ -17,7 +17,19 @@ import {
 
 const app: Express = express();
 
-app.set("trust proxy", true);
+// Trust exactly the proxy hops that sit in front of this server, never "true".
+// `true` makes Express use the LEFT-most X-Forwarded-For entry, which the client can set freely,
+// so IP-based rate limits (passcode brute-force, feature requests, analytics) could be bypassed
+// by sending a different X-Forwarded-For on every request.
+// With a hop count N, req.ip is the Nth address from the RIGHT of X-Forwarded-For (the address
+// our own proxy appended). Published Replit apps sit behind one edge proxy, so the default is 1;
+// set TRUST_PROXY_HOPS=2 if another proxy (e.g. Cloudflare) is put in front of Replit,
+// and 0 when running without any proxy.
+const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10);
+app.set(
+  "trust proxy",
+  Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1,
+);
 
 app.use(
   pinoHttp({

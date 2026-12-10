@@ -50,9 +50,10 @@ before(async () => {
   const port = await findFreePort();
   baseUrl = `http://127.0.0.1:${port}`;
 
-  serverProcess = spawn("node", ["--experimental-strip-types", "src/index.ts"], {
-    cwd: new URL("../../", import.meta.url),
-    stdio: "inherit",
+  // Run the bundled server (pnpm test builds it first), like the other API tests.
+  serverProcess = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"], {
+    cwd: new URL("../", import.meta.url),
+    stdio: "ignore",
     env: {
       ...process.env,
       NODE_ENV: "test",
@@ -65,13 +66,7 @@ before(async () => {
 });
 
 after(async () => {
-  if (createdShareIds.length > 0) {
-    await fetch(`${baseUrl}/api/__test__/cleanup`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ shareIds: createdShareIds }),
-    });
-  }
+  // (No cleanup endpoint exists; test polls are left in the test database like the other API tests.)
 
   if (serverProcess) {
     serverProcess.kill("SIGTERM");
@@ -96,10 +91,11 @@ async function createPoll(title, userId = randomUUID()) {
     }),
   });
 
-  assert.equal(response.status, 201, `Poll creation failed: ${await response.text()}`);
-  const poll = await response.json();
+  const text = await response.text();
+  assert.equal(response.status, 201, `Poll creation failed: ${text}`);
+  const poll = JSON.parse(text);
   createdShareIds.push(poll.shareId);
-  return { shareId: poll.shareId, userId };
+  return { shareId: poll.shareId, userId, adminKey: poll.adminKey, candidateId: poll.candidates[0].id };
 }
 
 test("Passcode setting requires owner authentication", async () => {
@@ -451,4 +447,180 @@ test("Protected poll response submission requires passcode", async () => {
     }),
   });
   assert.equal(withCookieResponse.status, 201);
+});
+
+async function setPasscode(shareId, userId, passcode) {
+  const response = await fetch(`${baseUrl}/api/polls/${shareId}/passcode`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-Test-User-Id": userId },
+    body: JSON.stringify({ passcode }),
+  });
+  assert.equal(response.status, 200);
+}
+
+async function verify(shareId, passcode, forwardedFor) {
+  return fetch(`${baseUrl}/api/polls/${shareId}/passcode/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": forwardedFor },
+    body: JSON.stringify({ passcode }),
+  });
+}
+
+test("Owner response carries hasPasscode and hasOwner", async () => {
+  const { shareId, userId } = await createPoll("Flags test");
+  const before = await (await fetch(`${baseUrl}/api/polls/${shareId}`, { headers: { "X-Test-User-Id": userId } })).json();
+  assert.equal(before.hasPasscode, false);
+  assert.equal(before.hasOwner, true);
+  assert.equal(before.canManage, true);
+
+  await setPasscode(shareId, userId, "flags1234");
+  const after = await (await fetch(`${baseUrl}/api/polls/${shareId}`, { headers: { "X-Test-User-Id": userId } })).json();
+  assert.equal(after.hasPasscode, true);
+});
+
+test("401 for a protected poll is not indexed and not cached", async () => {
+  const { shareId, userId } = await createPoll("401 headers test");
+  await setPasscode(shareId, userId, "headers123");
+
+  const getResponse = await fetch(`${baseUrl}/api/polls/${shareId}`);
+  assert.equal(getResponse.status, 401);
+  assert.equal(getResponse.headers.get("x-robots-tag"), "noindex");
+  assert.equal(getResponse.headers.get("cache-control"), "private, no-store");
+  assert.equal((await getResponse.json()).code, "PASSCODE_REQUIRED");
+
+  const bannerResponse = await fetch(`${baseUrl}/api/polls/${shareId}/banner`);
+  assert.equal(bannerResponse.status, 401);
+  assert.equal(bannerResponse.headers.get("x-robots-tag"), "noindex");
+  assert.equal(bannerResponse.headers.get("cache-control"), "private, no-store");
+});
+
+test("Admin key alone cannot confirm or read a protected poll; owner login and cookie can", async () => {
+  const { shareId, userId, adminKey, candidateId } = await createPoll("Confirmation access test");
+  assert.ok(adminKey, "creation returns an admin key");
+  await setPasscode(shareId, userId, "confirm123");
+
+  const adminKeyOnly = await fetch(`${baseUrl}/api/polls/${shareId}/confirmation`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Key": adminKey },
+    body: JSON.stringify({ candidateId }),
+  });
+  assert.equal(adminKeyOnly.status, 401);
+  const leaked = await adminKeyOnly.text();
+  assert.ok(!leaked.includes("Confirmation access test"), "must not return the title");
+  assert.equal(adminKeyOnly.headers.get("cache-control"), "private, no-store");
+
+  const queryAdmin = await fetch(`${baseUrl}/api/polls/${shareId}?admin=${encodeURIComponent(adminKey)}`, {
+    headers: { "X-Admin-Key": adminKey },
+  });
+  assert.equal(queryAdmin.status, 401);
+
+  const stillOpen = await (await fetch(`${baseUrl}/api/polls/${shareId}`, { headers: { "X-Test-User-Id": userId } })).json();
+  assert.equal(stillOpen.confirmedCandidateId, null);
+
+  const verifyResponse = await verify(shareId, "confirm123", "198.51.100.10");
+  const cookie = verifyResponse.headers.get("set-cookie").split(";")[0];
+  const withBoth = await fetch(`${baseUrl}/api/polls/${shareId}/confirmation`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Admin-Key": adminKey, Cookie: cookie },
+    body: JSON.stringify({ candidateId }),
+  });
+  assert.equal(withBoth.status, 200);
+  assert.equal(withBoth.headers.get("x-robots-tag"), "noindex");
+  assert.equal((await withBoth.json()).confirmedCandidateId, candidateId);
+
+  const second = await createPoll("Confirmation by owner login");
+  await setPasscode(second.shareId, second.userId, "confirm456");
+  const ownerConfirm = await fetch(`${baseUrl}/api/polls/${second.shareId}/confirmation`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Test-User-Id": second.userId },
+    body: JSON.stringify({ candidateId: second.candidateId }),
+  });
+  assert.equal(ownerConfirm.status, 200);
+});
+
+test("Rate limit ignores client-supplied X-Forwarded-For entries", async () => {
+  const { shareId, userId } = await createPoll("XFF spoof test");
+  await setPasscode(shareId, userId, "spoof1234");
+
+  // The proxy appends the real client address as the LAST entry; the left part is attacker-controlled.
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const response = await verify(shareId, "wrong-pass", `10.0.0.${attempt}, 198.51.100.20`);
+    assert.equal(response.status, 401);
+  }
+  const limited = await verify(shareId, "wrong-pass", "10.9.9.9, 198.51.100.20");
+  assert.equal(limited.status, 429);
+  const limitedCorrect = await verify(shareId, "spoof1234", "10.8.8.8, 198.51.100.20");
+  assert.equal(limitedCorrect.status, 429);
+
+  const otherClient = await verify(shareId, "spoof1234", "10.0.0.1, 198.51.100.21");
+  assert.equal(otherClient.status, 200);
+});
+
+test("Per-poll failure cap blocks every client after 50 failures", async () => {
+  const { shareId, userId } = await createPoll("Per-poll cap test");
+  await setPasscode(shareId, userId, "pollcap123");
+
+  for (let client = 0; client < 5; client += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await verify(shareId, "wrong-pass", `203.0.113.${client}`);
+      assert.equal(response.status, 401);
+    }
+  }
+  const freshClient = await verify(shareId, "pollcap123", "203.0.113.200");
+  assert.equal(freshClient.status, 429);
+
+  const owner = await fetch(`${baseUrl}/api/polls/${shareId}`, { headers: { "X-Test-User-Id": userId } });
+  assert.equal(owner.status, 200, "the owner is never locked out");
+});
+
+test("Without PASSCODE_COOKIE_SECRET the server starts, polls work and passcode calls return JSON 503", async () => {
+  const port = await findFreePort();
+  const noSecretUrl = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"], {
+    cwd: new URL("../", import.meta.url),
+    stdio: "ignore",
+    env: { ...process.env, NODE_ENV: "test", PORT: String(port), PASSCODE_COOKIE_SECRET: "" },
+  });
+  try {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      try {
+        const health = await fetch(`${noSecretUrl}/api/healthz`);
+        if (health.ok) break;
+      } catch {
+        // still starting
+      }
+      await wait(100);
+    }
+
+    const userId = randomUUID();
+    const created = await fetch(`${noSecretUrl}/api/polls`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Test-User-Id": userId },
+      body: JSON.stringify({ title: "No secret test", note: "", candidates: ["2026-12-15 10:00"] }),
+    });
+    assert.equal(created.status, 201);
+    const { shareId } = await created.json();
+
+    const open = await fetch(`${noSecretUrl}/api/polls/${shareId}`);
+    assert.equal(open.status, 200);
+
+    const verifyResponse = await fetch(`${noSecretUrl}/api/polls/${shareId}/passcode/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ passcode: "anything1" }),
+    });
+    assert.equal(verifyResponse.status, 503);
+    assert.match(verifyResponse.headers.get("content-type") ?? "", /application\/json/);
+    assert.equal((await verifyResponse.json()).code, "PASSCODE_UNAVAILABLE");
+
+    const setResponse = await fetch(`${noSecretUrl}/api/polls/${shareId}/passcode`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Test-User-Id": userId },
+      body: JSON.stringify({ passcode: "anything1" }),
+    });
+    assert.equal(setResponse.status, 503);
+    assert.match(setResponse.headers.get("content-type") ?? "", /application\/json/);
+  } finally {
+    child.kill("SIGTERM");
+  }
 });

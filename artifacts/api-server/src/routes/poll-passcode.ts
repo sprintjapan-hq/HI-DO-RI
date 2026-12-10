@@ -9,6 +9,7 @@ import {
   checkVerificationRateLimit,
   recordVerificationFailure,
   getClientIp,
+  respondIfPasscodeUnavailable,
 } from "../lib/poll-passcode";
 
 const router: IRouter = Router();
@@ -45,16 +46,7 @@ router.put("/polls/:shareId/passcode", async (req, res): Promise<void> => {
     return;
   }
 
-  if (!process.env.PASSCODE_COOKIE_SECRET) {
-    res.status(500).json({
-      error:
-        "合言葉機能が利用できません。サーバー管理者にお問い合わせください。",
-    });
-    console.error(
-      "[ERROR] Cannot set passcode: PASSCODE_COOKIE_SECRET is not configured"
-    );
-    return;
-  }
+  if (respondIfPasscodeUnavailable(res)) return;
 
   const [poll] = await db
     .select()
@@ -141,6 +133,9 @@ router.post(
   async (req, res): Promise<void> => {
     const { shareId } = req.params;
     const { passcode } = req.body;
+
+    res.setHeader("Cache-Control", "no-store");
+    if (respondIfPasscodeUnavailable(res)) return;
 
     if (typeof passcode !== "string" || !passcode.trim()) {
       res.status(400).json({ error: "合言葉を入力してください。" });

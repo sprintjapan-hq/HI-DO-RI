@@ -12,20 +12,61 @@ const SCRYPT_SALT_LENGTH = 16;
 const COOKIE_MAX_AGE_DAYS = 7;
 const COOKIE_MAX_AGE_MS = COOKIE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 
-const PASSCODE_COOKIE_SECRET = process.env.PASSCODE_COOKIE_SECRET;
-if (!PASSCODE_COOKIE_SECRET) {
+function getCookieSecret(): string | undefined {
+  return process.env.PASSCODE_COOKIE_SECRET || undefined;
+}
+
+if (!getCookieSecret()) {
   console.warn(
-    "[WARN] PASSCODE_COOKIE_SECRET is not set. Passcode protection will not work."
+    "[WARN] PASSCODE_COOKIE_SECRET is not set. Setting or verifying a passcode returns 503 until it is configured."
   );
 }
 
-const verificationRateLimits = new Map<
-  string,
-  { failureCount: number; resetAt: number }
->();
+/** True when passcodes can be set and verified (cookie signing secret present). */
+export function isPasscodeConfigured(): boolean {
+  return !!getCookieSecret();
+}
 
-const MAX_FAILURES_PER_WINDOW = 10;
+/** Responds 503 (JSON) when the signing secret is missing. Returns true if it responded. */
+export function respondIfPasscodeUnavailable(res: Response): boolean {
+  if (isPasscodeConfigured()) return false;
+  res.setHeader("Cache-Control", "no-store");
+  res.status(503).json({
+    error: "合言葉の機能がいま使えません。しばらくしてからもう一度お試しください。",
+    code: "PASSCODE_UNAVAILABLE",
+  });
+  return true;
+}
+
+/** Headers for anything that belongs to a passcode-protected poll. Must be set BEFORE res.json(). */
+export function applyProtectedPollHeaders(res: Response) {
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.setHeader("Cache-Control", "private, no-store");
+}
+
+// Failed-passcode limits (in memory, per server instance; reset on restart):
+//  - per poll + client IP: 10 failures / 15 min -> 429 for that IP on that poll
+//  - per poll (all IPs):   50 failures / 15 min -> 429 for everyone on that poll
+//    (stops a botnet or rotating IPs; the cost is that an attacker can temporarily lock
+//    participants out of one poll, but never gets in)
+type FailureWindow = { failureCount: number; resetAt: number };
+const ipFailureWindows = new Map<string, FailureWindow>();
+const pollFailureWindows = new Map<string, FailureWindow>();
+
+const MAX_FAILURES_PER_IP_PER_WINDOW = 10;
+const MAX_FAILURES_PER_POLL_PER_WINDOW = 50;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+let lastPrunedAt = 0;
+
+function pruneFailureWindows(now: number) {
+  if (now - lastPrunedAt < 60_000) return;
+  lastPrunedAt = now;
+  for (const map of [ipFailureWindows, pollFailureWindows]) {
+    for (const [key, window] of map) {
+      if (now >= window.resetAt) map.delete(key);
+    }
+  }
+}
 
 export function hashPasscode(passcode: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -89,13 +130,14 @@ export function signPasscodeCookie(
   shareId: string,
   passcodeVersion: number
 ): string {
-  if (!PASSCODE_COOKIE_SECRET) {
+  const secret = getCookieSecret();
+  if (!secret) {
     throw new Error("PASSCODE_COOKIE_SECRET is not configured");
   }
 
   const expiresAt = Date.now() + COOKIE_MAX_AGE_MS;
   const payload = `${shareId}|${passcodeVersion}|${expiresAt}`;
-  const signature = createHmac("sha256", PASSCODE_COOKIE_SECRET)
+  const signature = createHmac("sha256", secret)
     .update(payload)
     .digest("base64url");
 
@@ -107,7 +149,8 @@ export function verifyPasscodeCookie(
   shareId: string,
   currentVersion: number
 ): boolean {
-  if (!PASSCODE_COOKIE_SECRET) {
+  const secret = getCookieSecret();
+  if (!secret) {
     return false;
   }
 
@@ -133,7 +176,7 @@ export function verifyPasscodeCookie(
   }
 
   const payload = `${cookieShareId}|${versionStr}|${expiresAtStr}`;
-  const expectedSignature = createHmac("sha256", PASSCODE_COOKIE_SECRET)
+  const expectedSignature = createHmac("sha256", secret)
     .update(payload)
     .digest("base64url");
 
@@ -153,43 +196,57 @@ export function checkVerificationRateLimit(
   shareId: string,
   clientIp: string
 ): { allowed: boolean; resetInSeconds?: number } {
-  const key = `${shareId}:${clientIp}`;
   const now = Date.now();
-  const limit = verificationRateLimits.get(key);
+  pruneFailureWindows(now);
+  const blocked: number[] = [];
 
-  if (!limit || now >= limit.resetAt) {
-    return { allowed: true };
+  const pollWindow = pollFailureWindows.get(shareId);
+  if (
+    pollWindow &&
+    now < pollWindow.resetAt &&
+    pollWindow.failureCount >= MAX_FAILURES_PER_POLL_PER_WINDOW
+  ) {
+    blocked.push(pollWindow.resetAt);
   }
 
-  if (limit.failureCount >= MAX_FAILURES_PER_WINDOW) {
-    const resetInSeconds = Math.ceil((limit.resetAt - now) / 1000);
-    return { allowed: false, resetInSeconds };
+  const ipWindow = ipFailureWindows.get(`${shareId}:${clientIp}`);
+  if (
+    ipWindow &&
+    now < ipWindow.resetAt &&
+    ipWindow.failureCount >= MAX_FAILURES_PER_IP_PER_WINDOW
+  ) {
+    blocked.push(ipWindow.resetAt);
   }
 
-  return { allowed: true };
+  if (blocked.length === 0) return { allowed: true };
+  return {
+    allowed: false,
+    resetInSeconds: Math.ceil((Math.max(...blocked) - now) / 1000),
+  };
+}
+
+function bumpFailure(map: Map<string, FailureWindow>, key: string, now: number) {
+  const window = map.get(key);
+  if (!window || now >= window.resetAt) {
+    map.set(key, { failureCount: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+  } else {
+    window.failureCount++;
+  }
 }
 
 export function recordVerificationFailure(shareId: string, clientIp: string) {
-  const key = `${shareId}:${clientIp}`;
   const now = Date.now();
-  const limit = verificationRateLimits.get(key);
-
-  if (!limit || now >= limit.resetAt) {
-    verificationRateLimits.set(key, {
-      failureCount: 1,
-      resetAt: now + RATE_LIMIT_WINDOW_MS,
-    });
-  } else {
-    limit.failureCount++;
-  }
+  bumpFailure(ipFailureWindows, `${shareId}:${clientIp}`, now);
+  bumpFailure(pollFailureWindows, shareId, now);
 }
 
+/**
+ * Client IP for rate limiting. Relies on Express "trust proxy" (see app.ts), so this is the
+ * address added by our trusted proxy, never a value the client put at the front of
+ * X-Forwarded-For.
+ */
 export function getClientIp(req: Request): string {
-  const forwarded = req.header("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0].trim();
-  }
-  return req.socket.remoteAddress || "unknown";
+  return req.ip || req.socket.remoteAddress || "unknown";
 }
 
 export async function requirePollAccess(
@@ -230,11 +287,10 @@ export async function requirePollAccess(
     return { allowed: true, poll };
   }
 
+  applyProtectedPollHeaders(res);
   res.status(401).json({
     error: "この出欠表は合言葉が必要です。",
     code: "PASSCODE_REQUIRED",
   });
-  res.setHeader("X-Robots-Tag", "noindex");
-  res.setHeader("Cache-Control", "private, no-store");
   return { allowed: false };
 }
