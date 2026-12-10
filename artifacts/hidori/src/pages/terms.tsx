@@ -173,7 +173,7 @@ export default function Terms() {
 
         <footer className="space-y-1 border-t border-border/60 pt-8">
           <p>制定日：2026年9月13日</p>
-          <p>最終更新日：2026年XX月XX日</p>
+          <p>最終更新日：2026年12月10日</p>
           <p>スプリントジャパン株式会社</p>
         </footer>
       </article>

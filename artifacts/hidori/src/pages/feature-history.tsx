@@ -12,8 +12,8 @@ import {
 const releases: ReleaseCard[] = [
   {
     version: "v1.4",
-    date: "2026年XX月XX日",
-    time: "XX:XX",
+    date: "2026年12月10日",
+    time: "17:20",
     title: "出欠表に合言葉を付けられるようにし、締切後に回答をCSVでダウンロードできるようにした",
     features: [
       "主催者が出欠表ごとに合言葉（4〜32文字）を設定できる（任意）",
