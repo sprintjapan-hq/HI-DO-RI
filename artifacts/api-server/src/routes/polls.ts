@@ -10,6 +10,7 @@ import {
   pollsTable,
   pollBannersTable,
 } from "@workspace/db";
+import { requirePollAccess } from "../lib/poll-passcode";
 import {
   createTentativePollEvents,
   resolveCandidateTimeRange,
@@ -272,13 +273,28 @@ router.get("/polls/:shareId", async (req, res): Promise<void> => {
     return;
   }
 
+  const accessCheck = await requirePollAccess(
+    params.data.shareId,
+    getRequestUserId(req),
+    req,
+    res
+  );
+  if (!accessCheck.allowed) {
+    return;
+  }
+
   const poll = await buildPoll(params.data.shareId, getRequestUserId(req));
   if (!poll) {
     res.status(404).json({ error: "イベントが見つかりません。" });
     return;
   }
 
-  res.json(GetPollResponse.parse(poll));
+  if (accessCheck.poll.passcodeHash) {
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.setHeader("Cache-Control", "private, no-store");
+  }
+
+  res.json(GetPollResponse.parse({ ...poll, hasPasscode: !!accessCheck.poll.passcodeHash }));
 });
 
 router.post("/polls/:shareId/legacy-claim", async (req, res): Promise<void> => {
@@ -605,6 +621,16 @@ router.post("/polls/:shareId/responses", async (req, res): Promise<void> => {
   const body = CreatePollResponseBody.safeParse(req.body);
   if (!params.success || !body.success) {
     res.status(400).json({ error: "回答内容を確認してください。" });
+    return;
+  }
+
+  const accessCheck = await requirePollAccess(
+    params.data.shareId,
+    getRequestUserId(req),
+    req,
+    res
+  );
+  if (!accessCheck.allowed) {
     return;
   }
 

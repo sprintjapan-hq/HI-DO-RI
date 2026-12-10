@@ -19,6 +19,8 @@ export const pollsTable = pgTable("polls", {
   note: text("note").notNull().default(""),
   deadline: timestamp("deadline", { withTimezone: true }),
   confirmedCandidateId: integer("confirmed_candidate_id"),
+  passcodeHash: text("passcode_hash"),
+  passcodeVersion: integer("passcode_version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

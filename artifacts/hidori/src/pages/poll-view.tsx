@@ -73,7 +73,13 @@ export default function PollView() {
       queryKey: [...getGetPollQueryKey(shareId), user?.id ?? "anonymous"],
     },
   });
-  const isAdmin = adminKey.length > 0 || poll?.canManage === true;
+  const isAdmin = poll?.canManage === true;
+  const [passcode, setPasscode] = useState("");
+  const [passcodeError, setPasscodeError] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [showPasscodeSettings, setShowPasscodeSettings] = useState(false);
+  const [newPasscode, setNewPasscode] = useState("");
+  const [passcodeSettingError, setPasscodeSettingError] = useState("");
   const deadlinePassed = !!poll?.deadline && new Date(poll.deadline).getTime() <= Date.now();
   const createResponse = useCreatePollResponse();
   const confirmPoll = useConfirmPoll({
@@ -154,6 +160,85 @@ export default function PollView() {
       toast.error(message);
     } finally {
       setIsBannerUploading(false);
+    }
+  };
+
+  const handlePasscodeVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasscodeError("");
+    setIsVerifying(true);
+    
+    try {
+      const response = await fetch(`/api/polls/${shareId}/passcode/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode }),
+        credentials: "include",
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        setPasscodeError(error.error || "合言葉の確認に失敗しました");
+        return;
+      }
+      
+      queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
+      setPasscode("");
+    } catch (error) {
+      setPasscodeError("合言葉の確認に失敗しました");
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+  
+  const handlePasscodeSet = async () => {
+    if (!poll || !newPasscode.trim()) return;
+    setPasscodeSettingError("");
+    
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/passcode`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode: newPasscode }),
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        setPasscodeSettingError(error.error || "設定に失敗しました");
+        return;
+      }
+      
+      toast.success("合言葉を設定しました");
+      setShowPasscodeSettings(false);
+      setNewPasscode("");
+      queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
+    } catch (error) {
+      setPasscodeSettingError("設定に失敗しました");
+    }
+  };
+  
+  const handlePasscodeRemove = async () => {
+    if (!poll) return;
+    if (!confirm("合言葉を外すと、リンクを知っている人は誰でも見られるようになります。本当に外しますか？")) {
+      return;
+    }
+    
+    try {
+      const response = await fetch(`/api/polls/${poll.shareId}/passcode`, {
+        method: "DELETE",
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        toast.error(error.error || "削除に失敗しました");
+        return;
+      }
+      
+      toast.success("合言葉を削除しました");
+      setShowPasscodeSettings(false);
+      queryClient.invalidateQueries({ queryKey: getGetPollQueryKey(shareId) });
+    } catch (error) {
+      toast.error("削除に失敗しました");
     }
   };
 
@@ -355,7 +440,66 @@ export default function PollView() {
     );
   }
 
-  if (error || !poll) {
+  if (error) {
+    const errorData = error as any;
+    if (errorData?.response?.status === 401) {
+      const errorBody = errorData?.response?.data;
+      if (errorBody?.code === "PASSCODE_REQUIRED") {
+        return (
+          <Layout>
+            <div className="max-w-md mx-auto py-20">
+              <div className="bg-primary/5 border border-primary/20 rounded-lg p-8">
+                <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 mb-4">
+                  <LockKeyhole className="h-8 w-8 text-primary" />
+                </div>
+                <h1 className="text-xl font-bold mb-2">この出欠表は合言葉で保護されています</h1>
+                <p className="text-muted-foreground mb-6">主催者から伝えられた合言葉を入力してください。</p>
+                
+                <form onSubmit={handlePasscodeVerify} className="space-y-4">
+                  <div>
+                    <Label htmlFor="passcode">合言葉</Label>
+                    <Input
+                      id="passcode"
+                      type="text"
+                      value={passcode}
+                      onChange={(e) => setPasscode(e.target.value)}
+                      placeholder="合言葉を入力"
+                      disabled={isVerifying}
+                      autoFocus
+                    />
+                  </div>
+                  {passcodeError && (
+                    <p className="text-sm text-destructive">{passcodeError}</p>
+                  )}
+                  <Button type="submit" className="w-full" disabled={isVerifying || !passcode.trim()}>
+                    {isVerifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    開く
+                  </Button>
+                </form>
+              </div>
+            </div>
+          </Layout>
+        );
+      }
+    }
+    
+    return (
+      <Layout>
+        <div className="text-center py-20">
+          <div className="bg-destructive/10 text-destructive inline-flex h-16 w-16 items-center justify-center rounded-full mb-4">
+            <span className="text-2xl font-bold">!</span>
+          </div>
+          <h1 className="text-xl font-bold mb-2">出欠表が見つかりません</h1>
+          <p className="text-muted-foreground">URLが間違っているか、削除された可能性があります。</p>
+          <Button variant="outline" className="mt-8" onClick={() => window.location.href = '/'}>
+            トップページへ
+          </Button>
+        </div>
+      </Layout>
+    );
+  }
+  
+  if (!poll) {
     return (
       <Layout>
         <div className="text-center py-20">
@@ -428,6 +572,52 @@ export default function PollView() {
               </Button>
             </div>
           )}
+          <div className="mt-5 pt-5 border-t border-primary/15">
+            <p className="text-sm font-medium text-foreground mb-2 flex items-center gap-2">
+              <LockKeyhole className="h-4 w-4 text-primary" />
+              合言葉の設定
+            </p>
+            <p className="text-xs text-muted-foreground mb-3">
+              {(poll as any).hasPasscode ? "この出欠表は合言葉で保護されています。" : "合言葉を設定すると、知っている人だけが見られるようになります。"}
+            </p>
+            {showPasscodeSettings ? (
+              <div className="space-y-3">
+                <div>
+                  <Label htmlFor="new-passcode">新しい合言葉（4〜32文字）</Label>
+                  <Input
+                    id="new-passcode"
+                    type="text"
+                    value={newPasscode}
+                    onChange={(e) => setNewPasscode(e.target.value)}
+                    placeholder="合言葉を入力"
+                    maxLength={32}
+                  />
+                </div>
+                {passcodeSettingError && (
+                  <p className="text-sm text-destructive">{passcodeSettingError}</p>
+                )}
+                <div className="flex gap-2">
+                  <Button onClick={handlePasscodeSet} size="sm" disabled={!newPasscode.trim() || newPasscode.trim().length < 4}>
+                    {(poll as any).hasPasscode ? "変更する" : "設定する"}
+                  </Button>
+                  <Button onClick={() => { setShowPasscodeSettings(false); setNewPasscode(""); setPasscodeSettingError(""); }} variant="outline" size="sm">
+                    キャンセル
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Button onClick={() => setShowPasscodeSettings(true)} variant="outline" size="sm">
+                  {(poll as any).hasPasscode ? "合言葉を変更" : "合言葉を付ける"}
+                </Button>
+                {(poll as any).hasPasscode && (
+                  <Button onClick={handlePasscodeRemove} variant="outline" size="sm">
+                    合言葉を外す
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
           {adminKey && (
           <div className="mt-5 pt-5 border-t border-primary/15">
             <p className="text-sm font-medium text-foreground mb-2 flex items-center gap-2">

@@ -1,10 +1,12 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
 import router from "./routes";
 import pollBannersRouter from "./routes/poll-banners";
+import pollPasscodeRouter from "./routes/poll-passcode";
 import { logger } from "./lib/logger";
 import {
   CLERK_PROXY_PATH,
@@ -58,6 +60,7 @@ app.put(
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
 app.use(
   clerkMiddleware((req) => ({
@@ -70,5 +73,6 @@ app.use(
 
 app.use("/api", router);
 app.use("/api", pollBannersRouter);
+app.use("/api", pollPasscodeRouter);
 
 export default app;
