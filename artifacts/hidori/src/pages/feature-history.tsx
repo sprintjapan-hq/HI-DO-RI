@@ -11,6 +11,17 @@ import {
 
 const releases: ReleaseCard[] = [
   {
+    version: "v1.4",
+    date: "2026年XX月XX日",
+    time: "XX:XX",
+    title: "締切後に主催者が回答をCSVでダウンロードできるようにし、締切時の表示不具合を修正",
+    features: [
+      "締切後に、主催者が回答をCSVでダウンロードできる",
+      "CSVには名前・参加可否（○△×）・コメント・回答日時が含まれ、Excelで開いても文字化けしない形式",
+      "締切時刻で閉じて未確定のときに、回答一覧から候補日の列がすべて消える不具合を修正",
+    ],
+  },
+  {
     version: "v1.3",
     date: "2026年XX月XX日",
     time: "XX:XX",
