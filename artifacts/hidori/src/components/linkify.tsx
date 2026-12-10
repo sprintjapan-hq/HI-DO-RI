@@ -17,7 +17,7 @@ export function Linkify({ text }: { text: string }) {
             href={segment.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="break-all text-primary underline underline-offset-2 hover:opacity-80"
+            className="[overflow-wrap:anywhere] text-primary underline underline-offset-2 hover:opacity-80"
             data-testid="link-auto-url"
           >
             {segment.value}
