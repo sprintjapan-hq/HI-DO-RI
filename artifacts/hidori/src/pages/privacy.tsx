@@ -110,6 +110,7 @@ export default function Privacy() {
             <p>・Clerk, Inc.（認証・ログイン）</p>
             <p>・Google LLC（Google アカウントによるログイン、Google カレンダー連携）</p>
             <p>・Slack Technologies, LLC（機能リクエストの当社内への通知）</p>
+            <p>新しい出欠表が作成されたときは、イベント名、候補日の数、作成日時を当社内の Slack へ通知します。この通知には、主催者や参加者の情報、出欠表の URL は含まれません。</p>
           </div>
           <p>
             外国における個人情報の保護に関する制度については、個人情報保護委員会のウェブサイト（
@@ -189,7 +190,7 @@ export default function Privacy() {
 
         <footer className="space-y-1 border-t border-border/60 pt-8">
           <p>制定日：2026年9月10日</p>
-          <p>最終更新日：2026年12月10日</p>
+          <p>最終更新日：2026年XX月XX日</p>
           <p>スプリントジャパン株式会社</p>
         </footer>
       </article>
