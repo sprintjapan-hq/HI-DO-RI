@@ -86,7 +86,7 @@ pnpm install
 | `VITE_CLERK_PUBLISHABLE_KEY` | 必須 | フロントエンドのClerk設定 |
 | `PORT` | API起動時に必須 | APIサーバーの待受ポート |
 | `OPERATOR_USER_IDS` | 任意 | 運営者として扱うClerkユーザーID |
-| `FEATURE_REQUEST_SLACK_CHANNEL_ID` | 任意 | 機能リクエスト通知先 |
+| `FEATURE_REQUEST_SLACK_CHANNEL_ID` | 任意 | 機能リクエスト通知先・出欠表作成通知先 |
 | `LOG_LEVEL` | 任意 | APIログレベル |
 
 `GOOGLE_CALENDAR_TEST_BASE_URL` と `GOOGLE_CALENDAR_TEST_TOKEN` はGoogleカレンダー連携テスト用です。本番アプリの通常起動には不要です。

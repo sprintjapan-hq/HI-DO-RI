@@ -57,6 +57,7 @@ before(async () => {
     env: {
       ...process.env,
       NODE_ENV: "test",
+      FEATURE_REQUEST_SLACK_CHANNEL_ID: "",
       PORT: String(port),
       PASSCODE_COOKIE_SECRET: "test-secret-for-passcode-testing-only",
     },
@@ -579,7 +580,7 @@ test("Without PASSCODE_COOKIE_SECRET the server starts, polls work and passcode 
   const child = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"], {
     cwd: new URL("../", import.meta.url),
     stdio: "ignore",
-    env: { ...process.env, NODE_ENV: "test", PORT: String(port), PASSCODE_COOKIE_SECRET: "" },
+    env: { ...process.env, NODE_ENV: "test", FEATURE_REQUEST_SLACK_CHANNEL_ID: "", PORT: String(port), PASSCODE_COOKIE_SECRET: "" },
   });
   try {
     for (let attempt = 0; attempt < 100; attempt += 1) {

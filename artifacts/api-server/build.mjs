@@ -17,6 +17,10 @@ async function buildAll() {
   await esbuild({
     entryPoints: {
       index: path.resolve(artifactDir, "src/index.ts"),
+      "poll-created-notifications": path.resolve(
+        artifactDir,
+        "src/lib/poll-created-notifications.ts",
+      ),
       "feature-request-notifications": path.resolve(
         artifactDir,
         "src/lib/feature-request-notifications.ts",

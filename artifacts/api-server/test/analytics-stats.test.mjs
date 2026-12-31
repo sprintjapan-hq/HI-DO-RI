@@ -146,6 +146,7 @@ describe("GET /api/analytics/stats date filter", () => {
       env: {
         ...process.env,
         NODE_ENV: "test",
+        FEATURE_REQUEST_SLACK_CHANNEL_ID: "",
         PORT: String(port),
         OPERATOR_USER_IDS: operatorId,
         CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY || "sk_test_analytics_date_filter",
