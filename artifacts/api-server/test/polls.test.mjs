@@ -278,6 +278,7 @@ before(async () => {
       env: {
         ...process.env,
         NODE_ENV: "test",
+        FEATURE_REQUEST_SLACK_CHANNEL_ID: "",
         PORT: String(port),
         GOOGLE_CALENDAR_TEST_TOKEN: "local-calendar-test-token",
         GOOGLE_CALENDAR_TEST_BASE_URL: googleBaseUrl,

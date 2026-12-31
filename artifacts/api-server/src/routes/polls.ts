@@ -38,6 +38,7 @@ import {
   UpdatePollResponse,
 } from "@workspace/api-zod";
 import { retainCandidateAnswers } from "../lib/poll-candidate-edit";
+import { notifyPollCreated } from "../lib/poll-created-notifications";
 
 const router: IRouter = Router();
 const MAX_POLLS_PER_24_HOURS = 10;
@@ -225,7 +226,9 @@ router.post("/polls", async (req, res): Promise<void> => {
     );
   }
   const created = await buildPoll(shareId, userId);
-  res.status(201).json(CreatePollResponse.parse({ ...created, adminKey }));
+  const responseBody = CreatePollResponse.parse({ ...created, adminKey });
+  res.status(201).json(responseBody);
+  notifyPollCreated({ title: createdPoll.title, createdAt: createdPoll.createdAt, passcodeHash: createdPoll.passcodeHash }, candidates.length);
 });
 
 router.get("/polls", async (req, res): Promise<void> => {

@@ -9,7 +9,7 @@ const MAX_RETRY_DELAY_MS = 60 * 60 * 1000;
 const BATCH_SIZE = 10;
 const SENDING_TIMEOUT_MS = 10 * 60 * 1000;
 
-type SlackMessage = {
+export type SlackMessage = {
   channel: string;
   text: string;
   client_msg_id: string;
@@ -43,7 +43,7 @@ function retryAt(attempt: number, now: Date): Date {
   return new Date(now.getTime() + delay);
 }
 
-async function sendSlackMessage(message: SlackMessage): Promise<void> {
+export async function sendSlackMessage(message: SlackMessage): Promise<void> {
   const response = await connectors.proxy("slack", "/chat.postMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

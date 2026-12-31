@@ -9,7 +9,7 @@
     "start": "node --enable-source-maps ./dist/index.mjs",
     "check-schema": "pnpm --filter @workspace/db run check-schema",
     "pretest": "pnpm run check-schema",
-    "test": "pnpm run build && node --test test/*.test.mjs",
+    "test": "pnpm run build && FEATURE_REQUEST_SLACK_CHANNEL_ID= node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
